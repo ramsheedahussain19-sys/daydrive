@@ -1,0 +1,2952 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>3D City V2 — Bridge, Traffic, Jobs, Police & Emergency</title>
+<style>
+  * { box-sizing: border-box; font-family: system-ui, sans-serif; }
+  body { margin: 0; overflow: hidden; background: #090d16; color: #f8fafc; }
+  .hud { position: fixed; top: 12px; left: 12px; z-index: 20; background: rgba(15, 23, 42, 0.92); padding: 8px 14px; border-radius: 999px; font-size: 13px; font-weight: 800; border: 1px solid rgba(255, 255, 255, 0.16); max-width: 72vw; }
+  .top-right { position: fixed; top: 12px; right: 12px; z-index: 20; display: flex; gap: 8px; }
+  button { padding: 9px 14px; border-radius: 10px; border: none; font-weight: 800; cursor: pointer; color: #fff; background: #2563eb; }
+  button.sec { background: #ea580c; }
+  /* Red vignette when bleeding */
+  #bloodOverlay { position: fixed; inset: 0; pointer-events: none; z-index: 15; opacity: 0; transition: opacity .4s; box-shadow: inset 0 0 120px 40px rgba(220,38,38,.85); }
+</style>
+</head>
+<body>
+<style>#hud:empty{display:none !important; padding:0 !important; border:0 !important; background:transparent !important;}</style>
+<div class="hud" id="hud"></div>
+<div id="bloodOverlay"></div>
+<div id="settings" style="display:none; position:fixed; inset:0; z-index:45; background:rgba(8,12,20,.94); padding:20px; overflow:auto;">
+  <div style="max-width:1000px; margin:0 auto;">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px; flex-wrap:wrap;">
+      <div style="font-size:20px; font-weight:900;">⚙️ Settings</div>
+      <div style="display:flex; gap:8px;">
+        <button type="button" class="tabBtn" data-tab="controls" style="background:#334155;">🎮 Controls</button>
+        <button type="button" class="tabBtn" data-tab="map" style="background:#334155;">🗺️ Map</button>
+        <button type="button" class="tabBtn" data-tab="phone" style="background:#334155;">📱 Phone</button>
+        <button type="button" class="tabBtn" data-tab="world" style="background:#334155;">🌦️ World</button>
+        <button type="button" id="settingsClose" style="background:#b91c1c;">Close (Esc)</button>
+      </div>
+    </div>
+
+    <!-- CONTROLS -->
+    <div id="tab-controls" class="tabPane">
+      <div style="background:#0f172a; border:1px solid #1e293b; border-radius:14px; padding:16px 18px; font-size:14px; line-height:1.7;">
+        <b>W A S D / arrows</b> — drive &amp; walk<br>
+        <b>E or O</b> — get out / get in the car<br>
+        <b>F</b> — enter or leave a building (walk to a door first)<br>
+        <b>J</b> — get a job at the JOB CENTER (earn money)<br>
+        <b>G</b> — steal a nearby vehicle (police come)<br>
+        <b>B</b> — buy a showroom car / bike / jet<br>
+        <b>C</b> — call an ambulance · <b>R</b> — raise hands when police shout HANDS UP<br>
+        <b>M</b> — map &amp; teleport · <b>P</b> — phone · <b>H</b> or <b>Esc</b> — settings<br>
+        <b>Space</b> — jump on foot · <b>1</b> torch · <b>2</b> phone · <b>3</b> umbrella<br>
+        <div style="margin-top:10px; color:#94a3b8;">Traffic rules: limit 100 • red light AED 500 • speeding AED 300 • wrong way AED 400. Comply with HANDS UP and you get a fine, refuse and you go to jail.</div>
+      </div>
+    </div>
+
+    <!-- MAP -->
+    <div id="tab-map" class="tabPane" style="display:none;">
+      <div style="display:flex; gap:16px; flex-wrap:wrap; align-items:flex-start;">
+        <div style="flex:0 0 330px;">
+          <div id="mapCanvas" style="width:330px; height:330px; border-radius:14px; overflow:hidden; border:1px solid #334155; background:#0b1220;"></div>
+        </div>
+        <div style="flex:1 1 320px; min-width:280px;">
+          <div style="font-size:13px; color:#94a3b8; margin-bottom:8px;">Click a place to teleport there instantly.</div>
+          <div id="mapGrid" style="display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:9px;"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- PHONE -->
+    <div id="tab-phone" class="tabPane" style="display:none;">
+      <div style="max-width:420px; margin:0 auto; background:linear-gradient(160deg,#0f172a,#1e293b); border:2px solid #334155; border-radius:26px; padding:18px;">
+        <div style="text-align:center; font-size:13px; color:#94a3b8; margin-bottom:10px;">📱 CITY PHONE — emergency &amp; services</div>
+        <div style="display:grid; gap:10px;">
+          <button type="button" id="phoneAmbulance" style="padding:16px; font-size:16px; border-radius:16px; background:#dc2626;">🚑 Call Ambulance</button>
+          <button type="button" id="phonePolice" style="padding:16px; font-size:16px; border-radius:16px; background:#1d4ed8;">🚔 Call Police</button>
+          <button type="button" id="phoneFire" style="padding:16px; font-size:16px; border-radius:16px; background:#ea580c;">🚒 Call Fire Brigade</button>
+          <button type="button" id="phoneTow" style="padding:16px; font-size:16px; border-radius:16px; background:#eab308; color:#111827;">🛠️ Call Tow Truck (repair car)</button>
+          <button type="button" id="phoneHangup" style="padding:12px; font-size:14px; border-radius:14px; background:#475569;">📵 End call</button>
+        </div>
+        <div id="phoneStatus" style="margin-top:12px; text-align:center; font-size:13px; color:#cbd5e1;">No active call</div>
+      </div>
+    </div>
+
+    <!-- WORLD -->
+    <div id="tab-world" class="tabPane" style="display:none;">
+      <div style="background:#0f172a; border:1px solid #1e293b; border-radius:14px; padding:16px;">
+        <div style="font-weight:900; margin-bottom:8px;">🕒 Time of day</div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px;">
+          <button type="button" class="timeBtn" data-phase="morning">🌅 Morning</button>
+          <button type="button" class="timeBtn" data-phase="day">☀️ Day</button>
+          <button type="button" class="timeBtn" data-phase="evening">🌇 Evening</button>
+          <button type="button" class="timeBtn" data-phase="night">🌙 Night</button>
+          <button type="button" id="autoTimeBtn">⏱️ Auto cycle: ON</button>
+        </div>
+        <div style="font-weight:900; margin-bottom:8px;">🌧️ Weather</div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" id="rainOnBtn">🌧️ Rain</button>
+          <button type="button" id="snowOnBtn">❄️ Snow</button>
+          <button type="button" id="rainOffBtn">☀️ Clear</button>
+          <button type="button" id="autoWeatherBtn">⏱️ Auto weather: ON</button>
+        </div>
+        <div id="worldStatus" style="margin-top:12px; color:#94a3b8; font-size:13px;"></div>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="hotbar" style="position:fixed; bottom:14px; left:50%; transform:translateX(-50%); z-index:25; display:flex; gap:10px;">
+  <button type="button" class="slot" data-item="torch" style="padding:10px 16px; border-radius:14px; background:rgba(15,23,42,.94); border:2px solid #334155; font-weight:800; font-size:13px; color:#f8fafc;">🔦 Torch <span style="opacity:.6">1</span></button>
+  <button type="button" class="slot" data-item="phone" style="padding:10px 16px; border-radius:14px; background:rgba(15,23,42,.94); border:2px solid #334155; font-weight:800; font-size:13px; color:#f8fafc;">📱 Phone <span style="opacity:.6">2</span></button>
+  <button type="button" class="slot" data-item="umbrella" style="padding:10px 16px; border-radius:14px; background:rgba(15,23,42,.94); border:2px solid #334155; font-weight:800; font-size:13px; color:#f8fafc;">☂️ Umbrella <span style="opacity:.6">3</span></button>
+</div>
+<div id="chat" style="display:none; position:fixed; left:14px; bottom:90px; width:330px; z-index:26; background:rgba(15,23,42,.96); border:1px solid #334155; border-radius:14px; padding:12px; color:#e2e8f0;">
+  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+    <b id="chatTitle" style="font-size:13px;">🚔 POLICE DISPATCH</b>
+    <button type="button" id="chatClose" style="background:#475569; padding:4px 8px; font-size:12px;">✕</button>
+  </div>
+  <div id="chatLog" style="max-height:150px; overflow:auto; font-size:13px; line-height:1.5;"></div>
+  <div id="chatQuick" style="display:flex; flex-wrap:wrap; gap:6px; margin-top:8px;"></div>
+  <div style="display:flex; gap:6px; margin-top:8px;">
+    <input id="chatInput" placeholder="Type what happened..." style="flex:1; padding:8px; border-radius:8px; border:1px solid #334155; background:#0b1220; color:#f8fafc; font-size:13px;">
+    <button type="button" id="chatSend">Send</button>
+  </div>
+</div>
+<div class="top-right" id="topRight">
+  <span id="verTag" style="font-size:11px; font-weight:900; color:#38bdf8; align-self:center; letter-spacing:.5px;">v11</span>
+  <button type="button" id="settingsBtn">⚙️ Settings</button>
+  <button type="button" class="sec" id="actBtn2" style="display:none"></button>
+  <button type="button" class="sec" id="actBtn">Exit</button>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script>
+const scene = new THREE.Scene();
+scene.background = new THREE.Color("#0ea5e9");
+scene.fog = new THREE.Fog("#0ea5e9", 360, 2600);
+
+const cam = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 4500);
+const ren = new THREE.WebGLRenderer({ antialias: true });
+ren.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+ren.setSize(innerWidth, innerHeight);
+document.body.appendChild(ren.domElement);
+
+const ambientLight = new THREE.AmbientLight("#ffffff", 0.9);
+scene.add(ambientLight);
+const sun = new THREE.DirectionalLight("#fffbeb", 1.25);
+sun.position.set(240, 400, 240);
+scene.add(sun);
+
+addEventListener("resize", () => {
+  cam.aspect = innerWidth / innerHeight;
+  cam.updateProjectionMatrix();
+  ren.setSize(innerWidth, innerHeight);
+});
+
+const worldSize = 2600, worldHalf = worldSize / 2;
+const ground = new THREE.Mesh(new THREE.BoxGeometry(worldSize, 2, worldSize), new THREE.MeshStandardMaterial({ color: "#15803d" }));
+ground.position.y = -1; scene.add(ground);
+
+const roadMat = new THREE.MeshStandardMaterial({ color: "#334155" });
+const lineMat = new THREE.MeshStandardMaterial({ color: "#facc15" });
+const roadNS = new THREE.Mesh(new THREE.BoxGeometry(36, 0.12, worldSize), roadMat); roadNS.position.y = 0.06;
+const roadEW = new THREE.Mesh(new THREE.BoxGeometry(worldSize, 0.12, 36), roadMat); roadEW.position.y = 0.06;
+const centerNS = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.16, worldSize), lineMat); centerNS.position.y = 0.08;
+const centerEW = new THREE.Mesh(new THREE.BoxGeometry(worldSize, 0.16, 0.45), lineMat); centerEW.position.y = 0.08;
+scene.add(roadNS, roadEW, centerNS, centerEW);
+
+// ===== TRAFFIC LIGHTS + STOP LINES at the main intersection (0,0) =====
+// Stop lines: white bars you must not cross on RED
+const stopMat = new THREE.MeshStandardMaterial({ color: "#f8fafc" });
+const stopS = new THREE.Mesh(new THREE.BoxGeometry(36, 0.14, 1.4), stopMat); stopS.position.set(0, 0.1, -22);
+const stopN = new THREE.Mesh(new THREE.BoxGeometry(36, 0.14, 1.4), stopMat); stopN.position.set(0, 0.1, 22);
+const stopW = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.14, 36), stopMat); stopW.position.set(-22, 0.1, 0);
+const stopE = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.14, 36), stopMat); stopE.position.set(22, 0.1, 0);
+scene.add(stopS, stopN, stopW, stopE);
+
+// Shared materials per direction so all NS lights / all EW lights change together
+const nsMats = { red: new THREE.MeshStandardMaterial({ color: "#7f1d1d" }), yellow: new THREE.MeshStandardMaterial({ color: "#713f12" }), green: new THREE.MeshStandardMaterial({ color: "#14532d" }) };
+const ewMats = { red: new THREE.MeshStandardMaterial({ color: "#7f1d1d" }), yellow: new THREE.MeshStandardMaterial({ color: "#713f12" }), green: new THREE.MeshStandardMaterial({ color: "#14532d" }) };
+function makeTrafficLight(x, z, mats) {
+  const g = new THREE.Group();
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 6, 8), new THREE.MeshStandardMaterial({ color: "#334155" }));
+  pole.position.y = 3; g.add(pole);
+  const head = new THREE.Mesh(new THREE.BoxGeometry(1, 2.6, 0.6), new THREE.MeshStandardMaterial({ color: "#0f172a" }));
+  head.position.y = 6.4; g.add(head);
+  const r = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 10), mats.red); r.position.set(0, 7.2, 0.35); g.add(r);
+  const y = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 10), mats.yellow); y.position.set(0, 6.4, 0.35); g.add(y);
+  const gr = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 10), mats.green); gr.position.set(0, 5.6, 0.35); g.add(gr);
+  g.position.set(x, 0, z);
+  scene.add(g);
+  return g;
+}
+makeTrafficLight(20, -24, nsMats);   // for northbound (NS) traffic
+makeTrafficLight(-20, 24, nsMats);   // for southbound (NS) traffic
+makeTrafficLight(-24, 20, ewMats);   // for eastbound (EW) traffic
+makeTrafficLight(24, -20, ewMats);   // for westbound (EW) traffic
+
+// ===== ZEBRA CROSSINGS on all four approaches to the junction =====
+const zebraMat = new THREE.MeshStandardMaterial({ color: "#f8fafc", roughness: .9 });
+for (let i = -5; i <= 5; i++) {
+  const n = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.14, 5.5), zebraMat); n.position.set(i * 3.1, 0.13, -31);
+  const so = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.14, 5.5), zebraMat); so.position.set(i * 3.1, 0.13, 31);
+  const w = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.14, 2.4), zebraMat); w.position.set(-31, 0.13, i * 3.1);
+  const e = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.14, 2.4), zebraMat); e.position.set(31, 0.13, i * 3.1);
+  scene.add(n, so, w, e);
+}
+// pedestrian signals: little red/green men on poles at each corner
+const pedMats = [
+  { red: new THREE.MeshStandardMaterial({ color: "#7f1d1d", emissive: "#ef4444", emissiveIntensity: 2 }), green: new THREE.MeshStandardMaterial({ color: "#14532d", emissive: "#22c55e", emissiveIntensity: 0 }) },
+  { red: new THREE.MeshStandardMaterial({ color: "#7f1d1d", emissive: "#ef4444", emissiveIntensity: 2 }), green: new THREE.MeshStandardMaterial({ color: "#14532d", emissive: "#22c55e", emissiveIntensity: 0 }) }
+];
+[[-24, -24], [24, -24], [-24, 24], [24, 24]].forEach(([px, pz], i) => {
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 5, 8), new THREE.MeshStandardMaterial({ color: "#334155" }));
+  pole.position.set(px, 2.5, pz);
+  const head = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.9, 0.5), new THREE.MeshStandardMaterial({ color: "#0f172a" }));
+  head.position.set(px, 5.9, pz);
+  const useNS = Math.abs(px) < Math.abs(pz);   // crossings over the NS road are controlled by the NS lights
+  const m = pedMats[useNS ? 0 : 1];
+  const r = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 10), m.red); r.position.set(px, 6.35, pz + 0.3);
+  const g = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 10), m.green); g.position.set(px, 5.5, pz + 0.3);
+  scene.add(pole, head, r, g);
+});
+
+// Light cycle (20s): NS green 8s -> NS yellow 2s -> EW green 8s -> EW yellow 2s
+function lightStates(now) {
+  const t = (now / 1000) % 20;
+  if (t < 8)  return { ns: "green",  ew: "red" };
+  if (t < 10) return { ns: "yellow", ew: "red" };
+  if (t < 18) return { ns: "red",    ew: "green" };
+  return { ns: "red", ew: "yellow" };
+}
+function setLight(mats, state) {
+  mats.red.emissive = new THREE.Color(state === "red" ? "#ef4444" : "#000000"); mats.red.emissiveIntensity = state === "red" ? 2.5 : 0;
+  mats.yellow.emissive = new THREE.Color(state === "yellow" ? "#facc15" : "#000000"); mats.yellow.emissiveIntensity = state === "yellow" ? 2.5 : 0;
+  mats.green.emissive = new THREE.Color(state === "green" ? "#22c55e" : "#000000"); mats.green.emissiveIntensity = state === "green" ? 2.5 : 0;
+}
+
+// ===== COLLIDERS: every solid building registers here for crash detection =====
+const colliders = []; // {x, z, hw, hd}  hw/hd = half width / half depth
+function addCollider(x, z, w, d) { colliders.push({ x, z, hw: w / 2, hd: d / 2 }); }
+const doors = [];             // enterable building doors {x, z, label, kind}
+const zones = [];             // keep the random city towers out of these areas
+function addZone(x, z, w, d) { zones.push({ x, z, hw: w / 2, hd: d / 2 }); }
+function inAnyZone(x, z) { return zones.some(zn => Math.abs(x - zn.x) < zn.hw && Math.abs(z - zn.z) < zn.hd); }
+
+
+// Hospital at (-90, -60)
+const hospX = -90, hospZ = -60;
+const hospBldg = new THREE.Mesh(new THREE.BoxGeometry(42, 18, 36), new THREE.MeshStandardMaterial({ color: "#f8fafc" }));
+hospBldg.position.set(hospX, 9, hospZ);
+const hospPad = new THREE.Mesh(new THREE.BoxGeometry(28, 0.2, 24), new THREE.MeshStandardMaterial({ color: "#e2e8f0" }));
+hospPad.position.set(hospX, 0.1, hospZ + 28);
+const hospCross = new THREE.Mesh(new THREE.BoxGeometry(8, 0.25, 8), new THREE.MeshStandardMaterial({ color: "#ef4444" }));
+hospCross.position.set(hospX, 0.13, hospZ + 28);
+scene.add(hospBldg, hospPad, hospCross);
+addCollider(hospX, hospZ, 42, 36);
+
+// Fire station at (120, 60) — home of the fire truck
+const fireStX = 120, fireStZ = 60;
+const fireStBldg = new THREE.Mesh(new THREE.BoxGeometry(36, 14, 30), new THREE.MeshStandardMaterial({ color: "#b91c1c" }));
+fireStBldg.position.set(fireStX, 7, fireStZ);
+const fireStSign = new THREE.Mesh(new THREE.BoxGeometry(20, 3, 1), new THREE.MeshStandardMaterial({ color: "#facc15", emissive: "#facc15", emissiveIntensity: .6 }));
+fireStSign.position.set(fireStX, 12, fireStZ + 15.5);
+scene.add(fireStBldg, fireStSign);
+addCollider(fireStX, fireStZ, 36, 30);
+
+// Police station at (120, -60) — where you go if you get arrested
+const copStX = 120, copStZ = -60;
+const copStBldg = new THREE.Mesh(new THREE.BoxGeometry(36, 16, 30), new THREE.MeshStandardMaterial({ color: "#1e3a8a" }));
+copStBldg.position.set(copStX, 8, copStZ);
+const copStSign = new THREE.Mesh(new THREE.BoxGeometry(20, 3, 1), new THREE.MeshStandardMaterial({ color: "#60a5fa", emissive: "#3b82f6", emissiveIntensity: .8 }));
+copStSign.position.set(copStX, 13, copStZ + 15.5);
+// Jail bars on the front
+const barMat = new THREE.MeshStandardMaterial({ color: "#cbd5e1", metalness: .9, roughness: .25 });
+for (let i = 0; i < 9; i++) {
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(0.28, 5, 0.28), barMat);
+  bar.position.set(copStX - 8 + i * 2, 3, copStZ + 15.2);
+  scene.add(bar);
+}
+scene.add(copStBldg, copStSign);
+addCollider(copStX, copStZ, 36, 30);
+
+// City buildings
+const bldgMat = new THREE.MeshStandardMaterial({ color: "#475569" });
+for (let gx = -5; gx <= 5; gx++) {
+  for (let gz = -5; gz <= 5; gz++) {
+    const x = gx * 180, z = gz * 180;
+    if (Math.abs(x) < 46 || Math.abs(z) < 46) continue;
+    if (Math.hypot(x - hospX, z - hospZ) < 55) continue;
+    if (Math.hypot(x - fireStX, z - fireStZ) < 55) continue;
+    if (Math.hypot(x - copStX, z - copStZ) < 55) continue;
+    if (inAnyZone(x, z)) continue;
+    const h = 30 + ((Math.abs(gx * 5 + gz * 3) % 4) * 14);
+    const b = new THREE.Mesh(new THREE.BoxGeometry(36, h, 36), bldgMat);
+    b.position.set(x, h / 2, z);
+    scene.add(b);
+    addCollider(x, z, 36, 36);
+    // glowing entrance so EVERY tower can be entered
+    const ent = new THREE.Mesh(new THREE.BoxGeometry(8, 11, 1), new THREE.MeshStandardMaterial({ color: "#38bdf8", emissive: "#0284c7", emissiveIntensity: 1.1 }));
+    ent.position.set(x, 5.5, z + 18.6);
+    scene.add(ent);
+    doors.push({ x, z: z + 24, label: "TOWER OFFICES", kind: "office" });
+  }
+}
+
+// ==========================================================================
+//  BRIDGES, CANALS AND NEW DISTRICTS
+// ==========================================================================
+const concreteMat = new THREE.MeshStandardMaterial({ color: "#94a3b8", roughness: .85 });
+const concreteDark = new THREE.MeshStandardMaterial({ color: "#64748b", roughness: .9 });
+const steelMat = new THREE.MeshStandardMaterial({ color: "#cbd5e1", metalness: .9, roughness: .25 });
+const glassMat = new THREE.MeshStandardMaterial({ color: "#38bdf8", metalness: .6, roughness: .1, transparent: true, opacity: .45 });
+const waterMat = new THREE.MeshStandardMaterial({ color: "#0369a1", metalness: .8, roughness: .12, transparent: true, opacity: .92 });
+const grassMat = new THREE.MeshStandardMaterial({ color: "#15803d" });
+
+// ---- Canals (water strips) ----
+function buildCanal(cx, cz, w, d) {
+  const water = new THREE.Mesh(new THREE.BoxGeometry(w, 0.16, d), waterMat);
+  water.position.set(cx, 0.12, cz); scene.add(water);
+  // raised stone banks
+  const bankMat = concreteDark;
+  if (w > d) {
+    [-1, 1].forEach(sg => {
+      const b = new THREE.Mesh(new THREE.BoxGeometry(w, 1.6, 2.4), bankMat);
+      b.position.set(cx, 0.8, cz + sg * (d / 2 + 1.2)); scene.add(b);
+    });
+  } else {
+    [-1, 1].forEach(sg => {
+      const b = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.6, d), bankMat);
+      b.position.set(cx + sg * (w / 2 + 1.2), 0.8, cz); scene.add(b);
+    });
+  }
+}
+buildCanal(0, 540, 2600, 120);  // canal A (east-west)
+buildCanal(540, 0, 120, 2600);  // canal B (north-south)
+
+// ---- Bridge builder: deck + railings + arches + piers + lampposts ----
+const BRIDGE_Y = 8;
+function buildBridge(cx, cz, alongZ) {
+  const L = 140, W = 44;
+  const deck = new THREE.Mesh(alongZ ? new THREE.BoxGeometry(W, 1.1, L) : new THREE.BoxGeometry(L, 1.1, W), concreteMat);
+  deck.position.set(cx, BRIDGE_Y, cz); scene.add(deck);
+  // road surface + center line on the deck
+  const surf = new THREE.Mesh(alongZ ? new THREE.BoxGeometry(36, 0.14, L) : new THREE.BoxGeometry(L, 0.14, 36), roadMat);
+  surf.position.set(cx, BRIDGE_Y + 0.6, cz); scene.add(surf);
+  const mid = new THREE.Mesh(alongZ ? new THREE.BoxGeometry(0.45, 0.16, L) : new THREE.BoxGeometry(L, 0.16, 0.45), lineMat);
+  mid.position.set(cx, BRIDGE_Y + 0.68, cz); scene.add(mid);
+  // side railings
+  for (const sg of [-1, 1]) {
+    const rail = new THREE.Mesh(alongZ ? new THREE.BoxGeometry(0.5, 1.5, L) : new THREE.BoxGeometry(L, 1.5, 0.5), steelMat);
+    rail.position.set(cx + (alongZ ? sg * 21 : 0), BRIDGE_Y + 1.3, cz + (alongZ ? 0 : sg * 21));
+    scene.add(rail);
+    // railing posts
+    for (let i = -3; i <= 3; i++) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.5, 2.2, 0.5), steelMat);
+      post.position.set(cx + (alongZ ? sg * 21 : i * 20), BRIDGE_Y + 1.6, cz + (alongZ ? i * 20 : sg * 21));
+      scene.add(post);
+    }
+  }
+  // stone arches spanning between the piers, tucked just under the deck
+  for (const sg of [-1, 1]) {
+    for (const oz of [-23, 23]) {
+      const arch = new THREE.Mesh(new THREE.TorusGeometry(23, 0.9, 8, 24, Math.PI), concreteMat);
+      if (alongZ) {
+        arch.rotation.y = Math.PI / 2;
+        arch.position.set(cx + sg * 19, BRIDGE_Y - 0.9 - 23, cz + oz);
+      } else {
+        arch.position.set(cx + oz, BRIDGE_Y - 0.9 - 23, cz + sg * 19);
+      }
+      scene.add(arch);
+    }
+  }
+  // piers down to the water
+  for (const pz of [-46, 0, 46]) {
+    for (const sg of [-1, 1]) {
+      const pier = new THREE.Mesh(new THREE.BoxGeometry(5, BRIDGE_Y, 5), concreteDark);
+      pier.position.set(cx + (alongZ ? sg * 16 : pz), BRIDGE_Y / 2, cz + (alongZ ? pz : sg * 16));
+      scene.add(pier);
+    }
+  }
+  // lampposts
+  for (const pz of [-52, 0, 52]) {
+    for (const sg of [-1, 1]) {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 7, 8), steelMat);
+      pole.position.set(cx + (alongZ ? sg * 20 : pz), BRIDGE_Y + 3, cz + (alongZ ? pz : sg * 20));
+      const bulbMat = new THREE.MeshStandardMaterial({ color: "#fef9c3", emissive: "#fde047", emissiveIntensity: 1.6 });
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.5, 10, 10), bulbMat);
+      bulb.position.set(pole.position.x, BRIDGE_Y + 6.6, pole.position.z);
+      scene.add(pole, bulb);
+    }
+  }
+  // ramps up + down
+  const rampLen = 60, rise = BRIDGE_Y, ang = Math.atan2(rise, rampLen), ln = Math.hypot(rampLen, rise);
+  for (const sg of [-1, 1]) {
+    const ramp = new THREE.Mesh(new THREE.BoxGeometry(W, 1.1, ln), concreteMat);
+    ramp.position.set(cx + (alongZ ? 0 : sg * (L / 2 + rampLen / 2)), BRIDGE_Y / 2,
+                      cz + (alongZ ? sg * (L / 2 + rampLen / 2) : 0));
+    if (alongZ) ramp.rotation.x = sg > 0 ? ang : -ang; else ramp.rotation.z = sg > 0 ? ang : -ang;
+    scene.add(ramp);
+    const rs = new THREE.Mesh(new THREE.BoxGeometry(36, 0.14, ln), roadMat);
+    rs.position.copy(ramp.position); rs.position.y += 0.6; rs.rotation.copy(ramp.rotation); scene.add(rs);
+  }
+}
+buildBridge(0, 540, true);    // NS road bridge over canal A
+buildBridge(540, 0, false);   // EW road bridge over canal B
+
+// Drive-over-bridge height lookup (used by player car, man and AI traffic)
+function roadHeightAt(x, z) {
+  let h = 0;
+  if (Math.abs(x) < 24) {
+    if (z >= 470 && z <= 610) h = Math.max(h, BRIDGE_Y);
+    else if (z > 410 && z < 470) h = Math.max(h, BRIDGE_Y * (z - 410) / 60);
+    else if (z > 610 && z < 670) h = Math.max(h, BRIDGE_Y * (670 - z) / 60);
+  }
+  if (Math.abs(z) < 24) {
+    if (x >= 470 && x <= 610) h = Math.max(h, BRIDGE_Y);
+    else if (x > 410 && x < 470) h = Math.max(h, BRIDGE_Y * (x - 410) / 60);
+    else if (x > 610 && x < 670) h = Math.max(h, BRIDGE_Y * (670 - x) / 60);
+  }
+  return h;
+}
+
+// ---- Pedestrian footbridge over the NS road at z = -110 ----
+(function footbridge() {
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(52, 0.8, 7), steelMat); deck.position.set(0, 9, -110); scene.add(deck);
+  for (const sg of [-1, 1]) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(52, 1.3, 0.3), steelMat); rail.position.set(0, 10, -110 + sg * 3.4); scene.add(rail);
+    const tower = new THREE.Mesh(new THREE.BoxGeometry(3, 9, 3), concreteMat); tower.position.set(sg * 24, 4.5, -110); scene.add(tower);
+    // stairs
+    for (let i = 0; i < 9; i++) {
+      const step = new THREE.Mesh(new THREE.BoxGeometry(6, 0.5, 1.6), concreteMat);
+      step.position.set(sg * 24, 0.6 + i * 0.95, -110 + sg * (5 + i * 1.4)); scene.add(step);
+    }
+  }
+})();
+
+// ---- Decorative highway overpass over the EW road ----
+(function overpass() {
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(120, 1.4, 46), concreteMat); deck.position.set(-400, 17, 0); scene.add(deck);
+  for (const sg of [-1, 1]) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(120, 1.2, 0.6), concreteDark); rail.position.set(-400, 18.6, sg * 22); scene.add(rail);
+    const pier = new THREE.Mesh(new THREE.BoxGeometry(6, 17, 6), concreteDark); pier.position.set(-400 + sg * 45, 8.5, 0); scene.add(pier);
+  }
+  // arches along the span
+  for (let i = -2; i <= 2; i++) {
+    const rib = new THREE.Mesh(new THREE.TorusGeometry(24, 0.9, 8, 20, Math.PI), steelMat);
+    rib.rotation.y = Math.PI / 2;
+    rib.position.set(-400 + i * 26, 17, 0);
+    scene.add(rib);
+  }
+})();
+
+// ======================= NEW DISTRICTS =======================
+const parkedVehicles = [];    // stealable vehicles {group, wheels, type, color, x, z}
+
+// doors for the existing civic buildings (hospital / police / fire station are enterable too)
+doors.push({ x: hospX, z: hospZ + 22, label: "HOSPITAL", kind: "hospital" });
+doors.push({ x: copStX, z: copStZ + 20, label: "POLICE STATION", kind: "police" });
+doors.push({ x: fireStX, z: fireStZ + 20, label: "FIRE STATION", kind: "hospital" });
+
+function makeSign(text, color, x, y, z, w, h, rotY = 0) {
+  const sign = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.8), new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: .55 }));
+  sign.position.set(x, y, z); sign.rotation.y = rotY; scene.add(sign);
+  return sign;
+}
+
+// ---------- CAR / BIKE / JET SHOWROOM ----------
+const showX = -140, showZ = 140;
+addZone(showX, showZ, 190, 150);
+(function showroom() {
+  const hall = new THREE.Mesh(new THREE.BoxGeometry(74, 16, 54), glassMat);
+  hall.position.set(showX, 8, showZ); scene.add(hall);
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(76, 17, 56), new THREE.MeshStandardMaterial({ color: "#1e293b" }));
+  frame.position.set(showX, 8, showZ); frame.scale.set(1, 1, 1);
+  scene.remove(frame); // keep the glass look clean, use roof + columns instead
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(78, 1.6, 58), new THREE.MeshStandardMaterial({ color: "#0f172a" }));
+  roof.position.set(showX, 16.8, showZ); scene.add(roof);
+  for (let i = -1; i <= 1; i++) for (const sg of [-1, 1]) {
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 17, 8), steelMat);
+    col.position.set(showX + i * 34, 8.5, showZ + sg * 26); scene.add(col);
+  }
+  addCollider(showX, showZ, 76, 56);
+  makeSign("SHOWROOM", "#f59e0b", showX, 18.6, showZ + 27, 34, 3.4);
+  doors.push({ x: showX, z: showZ + 30, label: "SHOWROOM", kind: "showroom" });
+
+  // display vehicles out front on podiums
+  const displays = [
+    ["#f8fafc", "sports", -30, 46], ["#e11d48", "sports", 0, 46], ["#0ea5e9", "car", 30, 46],
+    ["#facc15", "taxi", -46, 62], ["#dc2626", "car", 46, 62]
+  ];
+  displays.forEach(([col, type, ox, oz]) => {
+    const v = makeCar(col, 2.7, 1.1, 5.4, type);
+    v.group.position.set(showX + ox, 0.6, showZ + oz);
+    v.group.rotation.y = Math.PI;
+    scene.add(v.group);
+    const podium = new THREE.Mesh(new THREE.CylinderGeometry(5, 5, 0.6, 20), concreteDark);
+    podium.position.set(showX + ox, 0.3, showZ + oz); scene.add(podium);
+    parkedVehicles.push({ obj: v, type, color: col, x: showX + ox, z: showZ + oz, forSale: true, price: type === "sports" ? 6000 : 2500 });
+  });
+  // bikes + a jet on display
+  const bikes = [["#22c55e", -34], ["#a855f7", -6], ["#f97316", 22]];
+  bikes.forEach(([col, ox]) => {
+    const b = makeBike(col);
+    b.group.position.set(showX + ox, 0.4, showZ + 80); b.group.rotation.y = Math.PI;
+    scene.add(b.group);
+    const podium = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 0.4, 16), concreteDark);
+    podium.position.set(showX + ox, 0.2, showZ + 80); scene.add(podium);
+    parkedVehicles.push({ obj: b, type: "bike", color: col, x: showX + ox, z: showZ + 80, forSale: true, price: 1800 });
+  });
+  const jet = makeJet("#e2e8f0");
+  jet.group.position.set(showX + 74, 0.7, showZ + 74); jet.group.rotation.y = -Math.PI / 4;
+  scene.add(jet.group);
+  parkedVehicles.push({ obj: jet, type: "jet", color: "#e2e8f0", x: showX + 74, z: showZ + 74, forSale: true, price: 25000 });
+})();
+
+// ---------- JOB CENTER ----------
+const jobX = 140, jobZ = -140;
+addZone(jobX, jobZ, 150, 120);
+(function jobcenter() {
+  const bldg = new THREE.Mesh(new THREE.BoxGeometry(56, 20, 40), new THREE.MeshStandardMaterial({ color: "#0f766e" }));
+  bldg.position.set(jobX, 10, jobZ); scene.add(bldg);
+  addCollider(jobX, jobZ, 56, 40);
+  makeSign("JOBS", "#facc15", jobX, 22, jobZ + 20.6, 26, 4);
+  const doorMesh = new THREE.Mesh(new THREE.BoxGeometry(8, 12, 1), new THREE.MeshStandardMaterial({ color: "#fbbf24", emissive: "#f59e0b", emissiveIntensity: 1.1 }));
+  doorMesh.position.set(jobX, 6, jobZ + 20.4); scene.add(doorMesh);
+  doors.push({ x: jobX, z: jobZ + 24, label: "JOB CENTER", kind: "jobcenter" });
+  // advert totem showing the pay
+  const totem = new THREE.Mesh(new THREE.BoxGeometry(4, 9, 1.2), new THREE.MeshStandardMaterial({ color: "#fef9c3", emissive: "#fde047", emissiveIntensity: .8 }));
+  totem.position.set(jobX + 30, 4.5, jobZ + 26); scene.add(totem);
+})();
+
+// ---------- RESIDENTIAL STREET: everyone has a home (sofa + bed inside) ----------
+const homes = [];
+[[-100, 300], [-40, 380], [100, 300], [160, 380], [-100, -300], [-40, -380], [100, -300], [160, -380]].forEach(([hx, hz], i) => {
+  const wallCol = ["#fef3c7", "#e0e7ff", "#fee2e2", "#dcfce7", "#fae8ff", "#cffafe", "#fef9c3", "#ffe4e6"][i % 8];
+  const body = new THREE.Mesh(new THREE.BoxGeometry(26, 11, 22), new THREE.MeshStandardMaterial({ color: wallCol }));
+  body.position.set(hx, 5.5, hz); scene.add(body);
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(20, 7, 4), new THREE.MeshStandardMaterial({ color: "#b91c1c" }));
+  roof.position.set(hx, 14, hz); roof.rotation.y = Math.PI / 4; scene.add(roof);
+  const doorM = new THREE.Mesh(new THREE.BoxGeometry(4.4, 7, 0.8), new THREE.MeshStandardMaterial({ color: "#92400e" }));
+  doorM.position.set(hx, 3.5, hz + 11.4); scene.add(doorM);
+  // windows
+  [-7, 7].forEach(ox => {
+    const win = new THREE.Mesh(new THREE.BoxGeometry(4, 4, 0.6), new THREE.MeshStandardMaterial({ color: "#38bdf8", emissive: "#0ea5e9", emissiveIntensity: .5 }));
+    win.position.set(hx + ox, 7, hz + 11.3); scene.add(win);
+  });
+  addCollider(hx, hz, 26, 22);
+  doors.push({ x: hx, z: hz + 14, label: `HOME #${i + 1}`, kind: "home" });
+  homes.push({ x: hx, z: hz });
+  // a little garden tree
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.6, 5, 8), new THREE.MeshStandardMaterial({ color: "#78350f" }));
+  trunk.position.set(hx + 18, 2.5, hz + 14);
+  const leaves = new THREE.Mesh(new THREE.SphereGeometry(3.6, 10, 10), new THREE.MeshStandardMaterial({ color: "#166534" }));
+  leaves.position.set(hx + 18, 7, hz + 14);
+  scene.add(trunk, leaves);
+});
+
+// ---------- PARK with bots playing ----------
+addZone(0, -240, 220, 160);
+const parkBall = new THREE.Mesh(new THREE.SphereGeometry(0.8, 12, 12), new THREE.MeshStandardMaterial({ color: "#f8fafc" }));
+parkBall.position.set(0, 0.8, -240); scene.add(parkBall);
+(function park() {
+  const lawn = new THREE.Mesh(new THREE.BoxGeometry(200, 0.2, 140), grassMat); lawn.position.set(0, 0.11, -240); scene.add(lawn);
+  for (let i = 0; i < 12; i++) {
+    const tx = -90 + (i % 6) * 34, tz = -290 + Math.floor(i / 6) * 100;
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.7, 6, 8), new THREE.MeshStandardMaterial({ color: "#78350f" }));
+    trunk.position.set(tx, 3, tz);
+    const leaves = new THREE.Mesh(new THREE.SphereGeometry(4.2, 10, 10), new THREE.MeshStandardMaterial({ color: "#15803d" }));
+    leaves.position.set(tx, 8, tz);
+    scene.add(trunk, leaves);
+  }
+  for (let i = 0; i < 6; i++) {
+    const bench = new THREE.Mesh(new THREE.BoxGeometry(6, 0.4, 1.6), new THREE.MeshStandardMaterial({ color: "#a16207" }));
+    bench.position.set(-60 + i * 24, 0.8, -240 + (i % 2 ? 40 : -40)); scene.add(bench);
+  }
+})();
+
+// ---------- AIRFIELD: jets + fighter pilots ----------
+const airX = -520, airZ = -520;
+addZone(airX, airZ, 700, 460);
+(function airfield() {
+  const tarmac = new THREE.Mesh(new THREE.BoxGeometry(660, 0.18, 180), new THREE.MeshStandardMaterial({ color: "#1f2937" }));
+  tarmac.position.set(airX, 0.1, airZ); scene.add(tarmac);
+  // runway markings
+  const yellow = new THREE.MeshStandardMaterial({ color: "#facc15" });
+  for (let i = -6; i <= 6; i++) {
+    const dash = new THREE.Mesh(new THREE.BoxGeometry(30, 0.2, 1.6), yellow);
+    dash.position.set(airX + i * 48, 0.24, airZ); scene.add(dash);
+  }
+  // hangar
+  const hangar = new THREE.Mesh(new THREE.BoxGeometry(120, 26, 70), new THREE.MeshStandardMaterial({ color: "#475569" }));
+  hangar.position.set(airX - 210, 13, airZ - 90); scene.add(hangar);
+  addCollider(airX - 210, airZ - 90, 120, 70);
+  const hangarRoof = new THREE.Mesh(new THREE.CylinderGeometry(36, 36, 122, 12, 1, false, 0, Math.PI), steelMat);
+  hangarRoof.rotation.z = Math.PI / 2; hangarRoof.position.set(airX - 210, 26, airZ - 90); scene.add(hangarRoof);
+  // control tower
+  const tower = new THREE.Mesh(new THREE.BoxGeometry(18, 48, 18), new THREE.MeshStandardMaterial({ color: "#e2e8f0" }));
+  tower.position.set(airX + 240, 24, airZ - 110); scene.add(tower);
+  const towerTop = new THREE.Mesh(new THREE.BoxGeometry(26, 8, 26), new THREE.MeshStandardMaterial({ color: "#0ea5e9", emissive: "#0284c7", emissiveIntensity: .6 }));
+  towerTop.position.set(airX + 240, 52, airZ - 110); scene.add(towerTop);
+  addCollider(airX + 240, airZ - 110, 18, 18);
+  makeSign("AIR BASE", "#38bdf8", airX - 210, 32, airZ - 53, 60, 6);
+  doors.push({ x: airX - 210, z: airZ - 50, label: "AIRFIELD SHOWROOM", kind: "showroom" });
+})();
+
+// ---------- MILITARY BASE: soldiers ----------
+const milX = 520, milZ = -520;
+addZone(milX, milZ, 600, 420);
+const soldiers = [];
+(function military() {
+  const yard = new THREE.Mesh(new THREE.BoxGeometry(520, 0.2, 340), new THREE.MeshStandardMaterial({ color: "#4d5a34" }));
+  yard.position.set(milX, 0.12, milZ); scene.add(yard);
+  const barracks = new THREE.Mesh(new THREE.BoxGeometry(140, 22, 60), new THREE.MeshStandardMaterial({ color: "#57603f" }));
+  barracks.position.set(milX, 11, milZ - 120); scene.add(barracks);
+  addCollider(milX, milZ - 120, 140, 60);
+  makeSign("MILITARY BASE", "#65a30d", milX, 26, milZ - 89, 70, 6);
+  doors.push({ x: milX, z: milZ - 84, label: "BARRACKS", kind: "office" });
+  // flag pole
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 24, 8), steelMat);
+  pole.position.set(milX - 180, 12, milZ + 100); scene.add(pole);
+  const flag = new THREE.Mesh(new THREE.BoxGeometry(10, 6, 0.3), new THREE.MeshStandardMaterial({ color: "#16a34a" }));
+  flag.position.set(milX - 175, 21, milZ + 100); scene.add(flag);
+  // sandbags
+  for (let i = 0; i < 14; i++) {
+    const bag = new THREE.Mesh(new THREE.BoxGeometry(4, 1.6, 2.4), new THREE.MeshStandardMaterial({ color: "#a3a380" }));
+    bag.position.set(milX + 120 + (i % 7) * 4.4, 0.9, milZ + 60 + Math.floor(i / 7) * 2.6);
+    scene.add(bag);
+  }
+  // military trucks
+  [[-60, 40], [-60, 80], [80, 60]].forEach(([ox, oz]) => {
+    const t = makeCar("#4d5a34", 3.2, 1.7, 7.6, "military");
+    t.group.position.set(milX + ox, 0, milZ + oz); t.group.rotation.y = Math.PI / 2;
+    scene.add(t.group);
+    parkedVehicles.push({ obj: t, type: "military", color: "#4d5a34", x: milX + ox, z: milZ + oz, forSale: false });
+  });
+})();
+
+// ---------- PARKED / STEALABLE CITY VEHICLES ----------
+function parkVehicle(col, type, x, z, rotY = 0, opts = {}) {
+  const v = makeCar(col, opts.w || 2.6, opts.h || 1.05, opts.l || 5.2, type);
+  if (type === "police") {
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(1, 0.28, 0.5), new THREE.MeshStandardMaterial({ color: "#ef4444", emissive: "#ef4444", emissiveIntensity: 1.5 }));
+    bar.position.set(0, 2.42, -0.2); v.group.add(bar);
+  }
+  if (type === "ambulance") {
+    const c = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.25, 1.3), new THREE.MeshStandardMaterial({ color: "#ef4444" }));
+    c.position.set(0, 2.45, 0); v.group.add(c);
+  }
+  if (type === "fire") {
+    const lb = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.3, 0.5), new THREE.MeshStandardMaterial({ color: "#ef4444", emissive: "#ef4444", emissiveIntensity: 1.2 }));
+    lb.position.set(0, 2.5, 2.2); v.group.add(lb);
+  }
+  v.group.position.set(x, roadHeightAt(x, z), z);
+  v.group.rotation.y = rotY;
+  scene.add(v.group);
+  parkedVehicles.push({ obj: v, type, color: col, x, z, forSale: false, rotY });
+  return v;
+}
+// street parking bays along the main roads
+[[-30, 60], [-30, 100], [-30, 140], [30, -60], [30, -100], [-60, -30], [-100, -30], [60, 30], [100, 30], [140, 30]].forEach(([px, pz], i) => {
+  const types = ["taxi", "car", "car", "sports", "car", "ambulance", "car", "fire", "taxi", "car"];
+  const cols = ["#facc15", "#38bdf8", "#94a3b8", "#ef4444", "#22c55e", "#f8fafc", "#a855f7", "#dc2626", "#fde047", "#0ea5e9"];
+  const rotY = Math.abs(px) < 46 ? 0 : Math.PI / 2;
+  parkVehicle(cols[i], types[i], px, pz, rotY);
+});
+// bikes parked near the park
+[[-24, -60], [24, -80]].forEach(([bx, bz], i) => {
+  const b = makeBike(i ? "#22d3ee" : "#f43f5e");
+  b.group.position.set(bx, 0, bz); b.group.rotation.y = Math.PI / 2;
+  scene.add(b.group);
+  parkedVehicles.push({ obj: b, type: "bike", color: b.paint.color.getStyle(), x: bx, z: bz, forSale: false });
+});
+// jets at the airfield (stealable / buyable)
+[[-260, 40, "#94a3b8"], [-140, 40, "#64748b"], [60, 40, "#cbd5e1"]].forEach(([jx, jz, col]) => {
+  const j = makeJet(col);
+  j.group.position.set(airX + jx, 0, airZ + jz);
+  j.group.rotation.y = Math.PI / 2;
+  scene.add(j.group);
+  parkedVehicles.push({ obj: j, type: "jet", color: col, x: airX + jx, z: airZ + jz, forSale: true, price: 25000 });
+});
+
+function makeCar(col, w = 2.6, h = 1.05, l = 5.2, type = "car") {
+  const g = new THREE.Group();
+  const paint  = new THREE.MeshStandardMaterial({ color: col, metalness: .25, roughness: .42 });
+  const glass  = new THREE.MeshStandardMaterial({ color: "#1e3a5f", metalness: .5, roughness: .15 });
+  const dark   = new THREE.MeshStandardMaterial({ color: "#0b1220", metalness: .3, roughness: .85 });
+  const chrome = new THREE.MeshStandardMaterial({ color: "#e2e8f0", metalness: .7, roughness: .28 });
+  const base = 0.55 + h * 0.3;
+
+  // Lower body + rocker skirt + sculpted hood & trunk
+  const lower = new THREE.Mesh(new THREE.BoxGeometry(w, h * 0.62, l), paint); lower.position.y = base;
+  const rocker = new THREE.Mesh(new THREE.BoxGeometry(w * 1.02, h * 0.16, l * 0.7), dark); rocker.position.y = base - h * 0.32;
+  const hood  = new THREE.Mesh(new THREE.BoxGeometry(w * 0.97, h * 0.26, l * 0.3), paint); hood.position.set(0, base + h * 0.4, l * 0.34);
+  const trunk = new THREE.Mesh(new THREE.BoxGeometry(w * 0.97, h * 0.24, l * 0.24), paint); trunk.position.set(0, base + h * 0.38, -l * 0.37);
+  // Cabin + roof + windows
+  const cabin = new THREE.Mesh(new THREE.BoxGeometry(w * 0.88, h * 0.62, l * 0.44), paint); cabin.position.set(0, base + h * 0.72, -l * 0.03);
+  const roof  = new THREE.Mesh(new THREE.BoxGeometry(w * 0.8, h * 0.1, l * 0.32), paint); roof.position.set(0, base + h * 1.05, -l * 0.03);
+  const wind  = new THREE.Mesh(new THREE.BoxGeometry(w * 0.78, h * 0.46, 0.1), glass); wind.position.set(0, base + h * 0.72, l * 0.2);
+  const rwin  = new THREE.Mesh(new THREE.BoxGeometry(w * 0.78, h * 0.46, 0.1), glass); rwin.position.set(0, base + h * 0.72, -l * 0.26);
+  const sideL = new THREE.Mesh(new THREE.BoxGeometry(0.08, h * 0.42, l * 0.36), glass); sideL.position.set(-w * 0.45, base + h * 0.72, -l * 0.03);
+  const sideR = new THREE.Mesh(new THREE.BoxGeometry(0.08, h * 0.42, l * 0.36), glass); sideR.position.set(w * 0.45, base + h * 0.72, -l * 0.03);
+  // Mirrors + exhaust
+  const mirL = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.14, 0.18), dark); mirL.position.set(-w * 0.55, base + h * 0.8, l * 0.16);
+  const mirR = mirL.clone(); mirR.position.x = w * 0.55;
+  const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.3, 8), chrome);
+  pipe.rotation.x = Math.PI / 2; pipe.position.set(-w * 0.32, base - h * 0.35, -l * 0.52);
+  // Lights
+  const hlMat = new THREE.MeshStandardMaterial({ color: "#fef08a", emissive: "#fde047", emissiveIntensity: 2.2 });
+  const tlMat = new THREE.MeshStandardMaterial({ color: "#7f1d1d", emissive: "#ef4444", emissiveIntensity: .8 });
+  const hlL = new THREE.Mesh(new THREE.BoxGeometry(w * 0.22, h * 0.16, 0.14), hlMat); hlL.position.set(-w * 0.32, base + h * 0.06, l * 0.5);
+  const hlR = new THREE.Mesh(new THREE.BoxGeometry(w * 0.22, h * 0.16, 0.14), hlMat); hlR.position.set(w * 0.32, base + h * 0.06, l * 0.5);
+  const tlL = new THREE.Mesh(new THREE.BoxGeometry(w * 0.24, h * 0.14, 0.12), tlMat); tlL.position.set(-w * 0.32, base + h * 0.08, -l * 0.5);
+  const tlR = new THREE.Mesh(new THREE.BoxGeometry(w * 0.24, h * 0.14, 0.12), tlMat); tlR.position.set(w * 0.32, base + h * 0.08, -l * 0.5);
+  // Bumpers
+  const bF = new THREE.Mesh(new THREE.BoxGeometry(w * 1.02, h * 0.2, 0.22), dark); bF.position.set(0, base - h * 0.18, l * 0.5);
+  const bR = new THREE.Mesh(new THREE.BoxGeometry(w * 1.02, h * 0.2, 0.22), dark); bR.position.set(0, base - h * 0.18, -l * 0.5);
+
+  // Wheels: tyre + chrome rim (groups so they can spin)
+  const wGeo = new THREE.CylinderGeometry(0.55, 0.55, 0.45, 16); wGeo.rotateZ(Math.PI / 2);
+  const rimGeo = new THREE.CylinderGeometry(0.3, 0.3, 0.47, 10); rimGeo.rotateZ(Math.PI / 2);
+  const wMat = new THREE.MeshStandardMaterial({ color: "#090d16", roughness: .95 });
+  const wheels = [];
+  [[-w / 2 - 0.08, 0.55, l * 0.32], [w / 2 + 0.08, 0.55, l * 0.32], [-w / 2 - 0.08, 0.55, -l * 0.32], [w / 2 + 0.08, 0.55, -l * 0.32]].forEach(([wx, wy, wz]) => {
+    const wg = new THREE.Group();
+    wg.add(new THREE.Mesh(wGeo, wMat), new THREE.Mesh(rimGeo, chrome));
+    wg.position.set(wx, wy, wz);
+    g.add(wg); wheels.push(wg);
+  });
+
+  g.add(lower, rocker, hood, trunk, cabin, roof, wind, rwin, sideL, sideR, mirL, mirR, pipe, hlL, hlR, tlL, tlR, bF, bR);
+
+  // ===== Type extras =====
+  if (type === "taxi") {
+    const sign = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.3, 0.45), new THREE.MeshStandardMaterial({ color: "#fef9c3", emissive: "#fde047", emissiveIntensity: .9 }));
+    sign.position.set(0, base + h * 1.18, -l * 0.03); g.add(sign);
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(w * 1.01, 0.22, l * 0.5), dark);
+    stripe.position.set(0, base, 0); g.add(stripe);
+  } else if (type === "police") {
+    const panel = new THREE.MeshStandardMaterial({ color: "#f8fafc" });
+    const pL = new THREE.Mesh(new THREE.BoxGeometry(0.06, h * 0.4, l * 0.34), panel); pL.position.set(-w * 0.51, base + h * 0.2, 0);
+    const pR = pL.clone(); pR.position.x = w * 0.51;
+    const push = new THREE.Mesh(new THREE.BoxGeometry(w * 0.9, 0.34, 0.3), dark); push.position.set(0, base - h * 0.1, l * 0.56);
+    g.add(pL, pR, push);
+  } else if (type === "military") {
+    const camo = new THREE.MeshStandardMaterial({ color: "#3f4a2b" });
+    for (let i = 0; i < 4; i++) {
+      const patch = new THREE.Mesh(new THREE.BoxGeometry(w * 0.4, h * 0.4, l * 0.18), camo);
+      patch.position.set((i % 2 ? 1 : -1) * w * 0.26, base + h * (i < 2 ? 0.12 : 0.5), (i < 2 ? 1 : -1) * l * 0.28);
+      g.add(patch);
+    }
+    const hatch = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.24, 10), dark);
+    hatch.position.set(0, base + h * 1.14, -l * 0.05); g.add(hatch);
+  } else if (type === "ambulance") {
+    const box = new THREE.Mesh(new THREE.BoxGeometry(w * 0.98, h * 0.9, l * 0.62), new THREE.MeshStandardMaterial({ color: "#f1f5f9" }));
+    box.position.set(0, base + h * 0.9, -l * 0.2); g.add(box);
+  } else if (type === "fire") {
+    const equip = new THREE.Mesh(new THREE.BoxGeometry(w * 0.9, h * 0.35, l * 0.4), chrome);
+    equip.position.set(0, base + h * 0.5, -l * 0.3); g.add(equip);
+  } else if (type === "sports") {
+    const spoiler = new THREE.Mesh(new THREE.BoxGeometry(w * 1.05, 0.1, 0.5), dark);
+    spoiler.position.set(0, base + h * 0.55, -l * 0.5);
+    const st1 = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.5, 0.12), dark); st1.position.set(-w * 0.4, base + h * 0.3, -l * 0.5);
+    const st2 = st1.clone(); st2.position.x = w * 0.4;
+    g.add(spoiler, st1, st2);
+  }
+  return { group: g, wheels, paint, type };
+}
+
+// Motorcycle (bikes for the showroom + citizens)
+function makeBike(col = "#ef4444") {
+  const g = new THREE.Group();
+  const paint = new THREE.MeshStandardMaterial({ color: col, metalness: .25, roughness: .4 });
+  const dark = new THREE.MeshStandardMaterial({ color: "#0b1220", roughness: .9 });
+  const chrome = new THREE.MeshStandardMaterial({ color: "#e2e8f0", metalness: 1, roughness: .15 });
+  const wGeo = new THREE.CylinderGeometry(0.52, 0.52, 0.26, 16); wGeo.rotateZ(Math.PI / 2);
+  const wheels = [];
+  [-1.05, 1.05].forEach(z => {
+    const wg = new THREE.Group();
+    wg.add(new THREE.Mesh(wGeo, dark), new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.28, 10).rotateZ(Math.PI / 2), chrome));
+    wg.position.set(0, 0.52, z); g.add(wg); wheels.push(wg);
+  });
+  const tank = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.42, 1.1), paint); tank.position.set(0, 0.95, 0.05);
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.18, 0.8), dark); seat.position.set(0, 1.12, -0.55);
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.3, 1.7), dark); frame.position.set(0, 0.72, 0);
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.1, 0.1), chrome); bar.position.set(0, 1.22, 0.72);
+  const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 10), new THREE.MeshStandardMaterial({ color: "#fef08a", emissive: "#fde047", emissiveIntensity: 2 }));
+  lamp.position.set(0, 1.0, 0.92);
+  g.add(tank, seat, frame, bar, lamp);
+  return { group: g, wheels, paint, type: "bike" };
+}
+
+// Fighter jet
+function makeJet(col = "#94a3b8") {
+  const g = new THREE.Group();
+  const paint = new THREE.MeshStandardMaterial({ color: col, metalness: .35, roughness: .38 });
+  const glass = new THREE.MeshStandardMaterial({ color: "#0ea5e9", metalness: .95, roughness: .05, emissive: "#0369a1", emissiveIntensity: .3 });
+  const dark = new THREE.MeshStandardMaterial({ color: "#0b1220", roughness: .8 });
+  const fus = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.55, 12, 12), paint); fus.rotation.x = Math.PI / 2; fus.position.y = 1.9;
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.55, 2.6, 12), paint); nose.rotation.x = Math.PI / 2; nose.position.set(0, 1.9, 7.3);
+  const canopy = new THREE.Mesh(new THREE.SphereGeometry(0.62, 12, 10, 0, Math.PI * 2, 0, Math.PI / 2), glass);
+  canopy.position.set(0, 2.35, 2.4); canopy.scale.set(1, 1, 2.2);
+  const wingL = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.16, 3.2), paint); wingL.position.set(-3.1, 1.85, -1.2); wingL.rotation.y = 0.28;
+  const wingR = wingL.clone(); wingR.position.x = 3.1; wingR.rotation.y = -0.28;
+  const tailL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.7, 1.9), paint); tailL.position.set(-0.7, 2.7, -4.6);
+  const tailR = tailL.clone(); tailR.position.x = 0.7;
+  const fin = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.6, 1.6), paint); fin.position.set(0, 2.9, -5);
+  const engL = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 1.2, 10), dark); engL.rotation.x = Math.PI / 2; engL.position.set(-0.55, 1.6, -5.8);
+  const engR = engL.clone(); engR.position.x = 0.55;
+  g.add(fus, nose, canopy, wingL, wingR, tailL, tailR, fin, engL, engR);
+  // landing gear
+  const gearGeo = new THREE.CylinderGeometry(0.09, 0.09, 1.4, 8);
+  [[-1.6, 1.9], [1.6, 1.9], [0, 6.4]].forEach(([x, z]) => {
+    const leg = new THREE.Mesh(gearGeo, dark); leg.position.set(x, 0.9, z);
+    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.22, 10).rotateZ(Math.PI / 2), dark);
+    wheel.position.set(x, 0.34, z);
+    g.add(leg, wheel);
+  });
+  return { group: g, wheels: [], paint, type: "jet" };
+}
+
+function makePerson(shirtCol, pantsCol = "#1e293b", hair = "thin") {
+  const g = new THREE.Group();
+  const legMat = new THREE.MeshStandardMaterial({ color: pantsCol });
+  const skinMat = new THREE.MeshStandardMaterial({ color: "#fde68a" });
+  const legL = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.85, 0.42), legMat); legL.position.set(-0.22, 0.425, 0);
+  const legR = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.85, 0.42), legMat); legR.position.set(0.22, 0.425, 0);
+  const armL = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.85, 0.36), skinMat); armL.position.set(-0.68, 1.5, 0);
+  const armR = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.85, 0.36), skinMat); armR.position.set(0.68, 1.5, 0);
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.2, 0.6), new THREE.MeshStandardMaterial({ color: shirtCol })); torso.position.set(0, 1.45, 0);
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.68, 0.68), skinMat); head.position.set(0, 2.38, 0);
+  g.add(legL, legR, armL, armR, torso, head);
+
+  // Hair: girls get long hair, boys get thin hair
+  const hairMats = { long: new THREE.MeshStandardMaterial({ color: "#3f2a14" }), thin: new THREE.MeshStandardMaterial({ color: "#1c1917" }) };
+  const hairGroup = new THREE.Group();
+  if (hair === "long") {
+    const top = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.22, 0.74), hairMats.long); top.position.set(0, 2.75, 0);
+    const back = new THREE.Mesh(new THREE.BoxGeometry(0.72, 1.1, 0.3), hairMats.long); back.position.set(0, 2.2, -0.34);
+    const sideL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.9, 0.6), hairMats.long); sideL.position.set(-0.36, 2.3, -0.05);
+    const sideR = sideL.clone(); sideR.position.x = 0.36;
+    hairGroup.add(top, back, sideL, sideR);
+  } else if (hair === "thin") {
+    const top = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.1, 0.7), hairMats.thin); top.position.set(0, 2.73, 0);
+    const fringe = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.12, 0.12), hairMats.thin); fringe.position.set(0, 2.62, 0.34);
+    hairGroup.add(top, fringe);
+  }
+  g.add(hairGroup);
+  return { group: g, legL, legR, armL, armR, hairGroup };
+}
+
+const carObj = makeCar("#ea580c", 2.7, 1.1, 5.6, "sports"), car = carObj.group; car.position.set(26, 0, 60); scene.add(car);
+
+// ===== VEHICLE SKINS: whatever you buy or steal shows up on your car =====
+const skinKit = new THREE.Group(); car.add(skinKit);
+function kitMesh(geo, mat, x, y, z) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.visible = false; skinKit.add(m); return m; }
+const emis = c => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 1.1 });
+const kit = {
+  taxiSign:  kitMesh(new THREE.BoxGeometry(0.95, 0.32, 0.5), emis("#fde047"), 0, 2.28, -0.1),
+  policeBar: kitMesh(new THREE.BoxGeometry(1.1, 0.3, 0.5), emis("#ef4444"), 0, 2.3, -0.1),
+  ambBox:    kitMesh(new THREE.BoxGeometry(1.3, 0.28, 1.3), emis("#ef4444"), 0, 2.32, -0.1),
+  fireBar:   kitMesh(new THREE.BoxGeometry(1.7, 0.32, 0.55), emis("#dc2626"), 0, 2.32, 0.6),
+  milPlate:  kitMesh(new THREE.BoxGeometry(1.5, 0.4, 2.2), new THREE.MeshStandardMaterial({ color: "#3f4a2b" }), 0, 2.16, -0.6),
+  bikeSeat:  kitMesh(new THREE.BoxGeometry(0.5, 0.2, 1.0), new THREE.MeshStandardMaterial({ color: "#0b1220" }), 0, 2.2, -0.4),
+  jetFin:    kitMesh(new THREE.BoxGeometry(0.18, 1.5, 1.6), new THREE.MeshStandardMaterial({ color: "#94a3b8", metalness: .8 }), 0, 2.6, -2.2)
+};
+let playerVehicleType = "sports";
+function applyVehicleSkin(type, color) {
+  playerVehicleType = type;
+  const palette = { taxi: "#facc15", police: "#0f172a", ambulance: "#f8fafc", fire: "#dc2626", military: "#4d5a34", car: "#0ea5e9", sports: "#ea580c", bike: "#ef4444", jet: "#94a3b8" };
+  carObj.paint.color.set(color || palette[type] || "#ea580c");
+  kit.taxiSign.visible = type === "taxi";
+  kit.policeBar.visible = type === "police";
+  kit.ambBox.visible = type === "ambulance";
+  kit.fireBar.visible = type === "fire";
+  kit.milPlate.visible = type === "military";
+  kit.bikeSeat.visible = type === "bike";
+  kit.jetFin.visible = type === "jet";
+}
+
+const manObj = makePerson("#38bdf8"), man = manObj.group; man.visible = false; scene.add(man);
+
+// Blood splatter ON the hood (front of car) — hidden until a crash
+const bloodMatShared = new THREE.MeshStandardMaterial({ color: "#991b1b" });
+const hoodBlood = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.1, 1.3), bloodMatShared);
+hoodBlood.position.set(0, 1.12, 2.35); hoodBlood.visible = false; car.add(hoodBlood);
+
+// Brake lights (rear, brighten when braking) + turn-signal lights (blink when turning)
+const brakeMat = new THREE.MeshStandardMaterial({ color: "#7f1d1d", emissive: "#ef4444", emissiveIntensity: .4 });
+const brakeL = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.3, 0.15), brakeMat); brakeL.position.set(-0.85, 0.95, -2.65); car.add(brakeL);
+const brakeR = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.3, 0.15), brakeMat); brakeR.position.set(0.85, 0.95, -2.65); car.add(brakeR);
+const sigMatL = new THREE.MeshStandardMaterial({ color: "#713f12", emissive: "#f97316", emissiveIntensity: 0 });
+const sigMatR = new THREE.MeshStandardMaterial({ color: "#713f12", emissive: "#f97316", emissiveIntensity: 0 });
+const sigLF = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.25, 0.15), sigMatL); sigLF.position.set(-1.05, 0.95, 2.65); car.add(sigLF);
+const sigLR = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.25, 0.15), sigMatL); sigLR.position.set(-1.05, 0.95, -2.65); car.add(sigLR);
+const sigRF = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.25, 0.15), sigMatR); sigRF.position.set(1.05, 0.95, 2.65); car.add(sigRF);
+const sigRR = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.25, 0.15), sigMatR); sigRR.position.set(1.05, 0.95, -2.65); car.add(sigRR);
+
+// Blood patches ON the man — hidden until injured
+const manBlood = new THREE.Group();
+const mb1 = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.5, 0.08), bloodMatShared); mb1.position.set(0.1, 1.5, 0.34);
+const mb2 = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.3, 0.08), bloodMatShared); mb2.position.set(-0.15, 2.4, 0.36);
+manBlood.add(mb1, mb2); manBlood.visible = false; man.add(manBlood);
+
+// Blood pool on the ground at the crash site
+const bloodPool = new THREE.Mesh(new THREE.CircleGeometry(2.4, 20), new THREE.MeshStandardMaterial({ color: "#7f1d1d" }));
+bloodPool.rotation.x = -Math.PI / 2; bloodPool.position.y = 0.15; bloodPool.visible = false; scene.add(bloodPool);
+
+// Police Car patrolling gently on road
+const copObj = makeCar("#0f172a");
+const siren = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.28, 0.5), new THREE.MeshStandardMaterial({ color: "#ef4444", emissive: "#ef4444", emissiveIntensity: 2 }));
+siren.position.set(0, 2.42, -0.2); copObj.group.add(siren);
+copObj.group.position.set(-9, 0, -120); scene.add(copObj.group);
+
+// ===== TOW TRUCK / MECHANIC — call it and it repairs your car =====
+const towHome = new THREE.Vector3(48, 0, 210);
+const towObj = makeCar("#f59e0b", 2.9, 1.6, 6.6, "military");
+const towBoom = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 5.2), new THREE.MeshStandardMaterial({ color: "#facc15", metalness: .5, roughness: .4 }));
+towBoom.position.set(0, 2.6, -1.4); towBoom.rotation.x = -0.22; towObj.group.add(towBoom);
+const towHook = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 2.2, 8), new THREE.MeshStandardMaterial({ color: "#cbd5e1", metalness: .8 }));
+towHook.position.set(0, 1.6, -3.6); towObj.group.add(towHook);
+const towLightMat = new THREE.MeshStandardMaterial({ color: "#f97316", emissive: "#f97316", emissiveIntensity: 2 });
+const towBar = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.3, 0.5), towLightMat);
+towBar.position.set(0, 2.35, 2.4); towObj.group.add(towBar);
+towObj.group.position.copy(towHome);
+scene.add(towObj.group);
+
+// Police officer — gets out and gives you a ticket when you break the rules
+const officer = makePerson("#1e3a8a", "#0f172a");
+const cap = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.25, 0.8), new THREE.MeshStandardMaterial({ color: "#1e3a8a" }));
+cap.position.set(0, 2.82, 0); officer.group.add(cap);
+officer.group.visible = false;
+scene.add(officer.group);
+
+// Ambulance + Two Nurses + Stretcher Bed + Hospital Doctor
+const ambObj = makeCar("#f8fafc", 2.8, 1.45, 6.2);
+const cross = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.25, 1.3), new THREE.MeshStandardMaterial({ color: "#ef4444" }));
+cross.position.set(0, 2.45, 0); ambObj.group.add(cross);
+ambObj.group.position.set(hospX + 24, 0, hospZ + 26); scene.add(ambObj.group);
+
+const nurse1 = makePerson("#38bdf8", "#f8fafc");
+const nurse2 = makePerson("#38bdf8", "#f8fafc");
+nurse1.group.visible = false; nurse2.group.visible = false;
+scene.add(nurse1.group, nurse2.group);
+
+const bed = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.45, 2.8), new THREE.MeshStandardMaterial({ color: "#e2e8f0" }));
+bed.position.y = 0.7; bed.visible = false;
+scene.add(bed);
+
+const doctor = makePerson("#ffffff", "#0f172a");
+doctor.group.position.set(hospX, 0, hospZ + 22);
+scene.add(doctor.group);
+
+// ===== FIRE TRUCK + FIREFIGHTER (new emergency responders) =====
+const fireTruckHome = new THREE.Vector3(fireStX, 0, fireStZ + 35);
+const fireObj = makeCar("#dc2626", 3.0, 1.6, 7.0);
+const ladder = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.3, 5.2), new THREE.MeshStandardMaterial({ color: "#cbd5e1" }));
+ladder.position.set(0, 2.75, -0.4); fireObj.group.add(ladder);
+const fireLightMat = new THREE.MeshStandardMaterial({ color: "#ef4444", emissive: "#ef4444", emissiveIntensity: 2 });
+const fireLightBar = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.3, 0.5), fireLightMat);
+fireLightBar.position.set(0, 2.5, 2.2); fireObj.group.add(fireLightBar);
+fireObj.group.position.copy(fireTruckHome);
+fireObj.group.rotation.y = Math.PI; // facing out of the station
+scene.add(fireObj.group);
+
+const firefighter = makePerson("#dc2626", "#1e293b");
+const helmet = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.3, 0.85), new THREE.MeshStandardMaterial({ color: "#facc15" }));
+helmet.position.set(0, 2.85, 0); firefighter.group.add(helmet);
+firefighter.group.visible = false;
+scene.add(firefighter.group);
+
+// Orange point-light that flickers while the car is burning
+const fireLight = new THREE.PointLight("#f97316", 0, 30);
+fireLight.visible = false; scene.add(fireLight);
+
+// ===== PARTICLES: blood, fire, smoke, water =====
+const particles = [];
+const pGeo = new THREE.BoxGeometry(0.24, 0.24, 0.24);
+const pMats = {
+  blood:  new THREE.MeshStandardMaterial({ color: "#dc2626" }),
+  fire:   new THREE.MeshStandardMaterial({ color: "#f97316", emissive: "#ea580c", emissiveIntensity: 2 }),
+  flame2: new THREE.MeshStandardMaterial({ color: "#facc15", emissive: "#facc15", emissiveIntensity: 2 }),
+  smoke:  new THREE.MeshStandardMaterial({ color: "#64748b" }),
+  water:  new THREE.MeshStandardMaterial({ color: "#7dd3fc", emissive: "#38bdf8", emissiveIntensity: .8 })
+};
+function spawnParticle(mat, pos, vel, life, gravity) {
+  const m = new THREE.Mesh(pGeo, mat);
+  m.position.copy(pos);
+  scene.add(m);
+  particles.push({ mesh: m, vel: vel.clone(), life, maxLife: life, gravity });
+}
+function spawnBlood(pos, count = 30) {
+  for (let i = 0; i < count; i++) {
+    const p = pos.clone().add(new THREE.Vector3((Math.random()-.5)*1.2, Math.random()*1.2, (Math.random()-.5)*1.2));
+    const v = new THREE.Vector3((Math.random()-.5)*9, 3 + Math.random()*6, (Math.random()-.5)*9);
+    spawnParticle(pMats.blood, p, v, .8 + Math.random()*.9, 20);
+  }
+}
+function spawnFire(pos, count = 6) {
+  for (let i = 0; i < count; i++) {
+    const p = pos.clone().add(new THREE.Vector3((Math.random()-.5)*1.6, Math.random()*.6, (Math.random()-.5)*1.6));
+    const v = new THREE.Vector3((Math.random()-.5)*1.5, 2.5 + Math.random()*3, (Math.random()-.5)*1.5);
+    spawnParticle(Math.random() < .5 ? pMats.fire : pMats.flame2, p, v, .45 + Math.random()*.5, -2);
+    if (Math.random() < .3) spawnParticle(pMats.smoke, p, v.clone().multiplyScalar(.6), 1.2, -1);
+  }
+}
+function spawnWater(from, to) {
+  const v = to.clone().sub(from).multiplyScalar(3.2); v.y += 2.5;
+  spawnParticle(pMats.water, from.clone(), v, .35, 12);
+}
+function updateParticles(dt) {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.life -= dt;
+    if (p.life <= 0) { scene.remove(p.mesh); particles.splice(i, 1); continue; }
+    p.vel.y -= p.gravity * dt;
+    p.mesh.position.addScaledVector(p.vel, dt);
+    if (p.mesh.position.y < 0.1) p.mesh.position.y = 0.1;
+    const s = Math.max(.05, p.life / p.maxLife);
+    p.mesh.scale.set(s, s, s);
+  }
+}
+
+const hud = document.getElementById("hud"), actBtn = document.getElementById("actBtn");
+const settingsPanel = document.getElementById("settings");
+const tabs = { controls: "tab-controls", map: "tab-map", phone: "tab-phone", world: "tab-world" };
+let settingsOpen = false, activeTab = "controls";
+function showSettings(tab) {
+  settingsOpen = true;
+  activeTab = tab || activeTab;
+  settingsPanel.style.display = "block";
+  Object.entries(tabs).forEach(([k, id]) => { document.getElementById(id).style.display = k === activeTab ? "block" : "none"; });
+  document.querySelectorAll(".tabBtn").forEach(b => { b.style.background = b.dataset.tab === activeTab ? "#0ea5e9" : "#334155"; });
+}
+function closeSettings() { settingsOpen = false; settingsPanel.style.display = "none"; }
+function toggleHelp() { settingsOpen ? closeSettings() : showSettings("controls"); }
+document.getElementById("settingsBtn").addEventListener("click", () => showSettings("controls"));
+document.getElementById("settingsClose").addEventListener("click", closeSettings);
+document.querySelectorAll(".tabBtn").forEach(b => b.addEventListener("click", () => showSettings(b.dataset.tab)));
+const bloodOverlay = document.getElementById("bloodOverlay");
+
+// Sequence states: "none" | "enroute" | "emergency_enroute" | "emergency_treat" | "loading" | "driving_hospital" | "checkup" | "police"
+let seqState = "none", seqTimer = 0, patientPos = new THREE.Vector3(), crashPos = new THREE.Vector3();
+let isBurning = false, crashSpeed = 0;
+let inCar = true, carSpd = 0, manVy = 0, walkPhase = 0, copDir = 1, ambYaw = 0, last = performance.now();
+const keys = {};
+
+// ===== POLICE / TRAFFIC RULES =====
+let money = 1000;                       // AED — fines are deducted from this
+let policeState = "patrol";             // "patrol" | "responding" (chasing) | "leaving" (driving away)
+let violationText = "", violationFine = 0, finePaid = false;
+let speedingTimer = 0, wrongWayTimer = 0, violationCooldown = 0;
+let offenseCount = 0;        // 1st offence = ticket, 2nd offence = ARREST
+let chaseTime = 0;           // how long the chase has lasted (you can lose them after 30s)
+let arrestPhase = "", arrestCarTarget = new THREE.Vector3();
+const POLICE_SPEED = 240;    // police cruiser cruise-chase speed (they are FAST now)
+const SPEED_LIMIT = 100;    // city speed limit for ALL cars
+const CAR_MAX_SPEED = 1000; // YOUR car — a rocketship
+const WALK_SPEED = 14;
+let prevCarPos = car.position.clone();  // to detect crossing a stop line
+let handsUpPressed = false;             // did you obey "HANDS UP!"?
+let carDamage = 0;                      // 0..100 — call the tow truck to repair
+let wantPoliceAfterCrash = false;       // police follow up after a big crash
+let cold = 0, isSick = false;           // standing in the rain/snow makes you ill
+let sneezeTimer = 0;
+
+function cureSick() {
+  cold = 0;
+  isSick = false;
+  bloodOverlay.style.background = "";
+  hud.textContent = "💊 You feel better — cold cured!";
+}
+function updateSickness(dt) {
+  const wet = raining || snowing;
+  const sheltered = inCar || insideBuilding || umbrellaOn || !wet;
+  if (sheltered) {
+    cold = Math.max(0, cold - 9 * dt);
+    if (isSick && cold < 25) isSick = false;
+  } else {
+    cold = Math.min(100, cold + (snowing ? 11 : 7) * dt);
+    if (cold >= 100 && !isSick) {
+      isSick = true;
+      hud.textContent = "🤒 You're SOAKED — you caught a cold! Call an ambulance (2) or get dry.";
+    }
+  }
+  if (isSick) {
+    sneezeTimer += dt;
+    if (sneezeTimer > 6) { sneezeTimer = 0; hud.textContent = "🤧 Achoo! You're shivering — get out of the rain or press 3 for the umbrella."; }
+  }
+}
+let carHitCooldown = 0;                 // throttle for scraping against AI cars
+const HANDS_UP_TIME = 5.0;              // seconds to comply before being arrested
+const officerStart = new THREE.Vector3(), officerWindow = new THREE.Vector3();
+
+function hoodWorldPos() {
+  const fwd = new THREE.Vector3(Math.sin(car.rotation.y), 0, Math.cos(car.rotation.y));
+  return car.position.clone().addScaledVector(fwd, 2.6).setY(1.2);
+}
+
+// Drive a vehicle straight toward a target; returns remaining distance
+function driveVehicle(obj, target, speed, dt) {
+  const dx = target.x - obj.group.position.x, dz = target.z - obj.group.position.z;
+  const dist = Math.hypot(dx, dz);
+  const yaw = Math.atan2(dx, dz);
+  obj.group.rotation.y = yaw;
+  if (dist > 2.5) {
+    obj.group.position.x += Math.sin(yaw) * speed * dt;
+    obj.group.position.z += Math.cos(yaw) * speed * dt;
+    obj.wheels.forEach(w => { w.rotation.x += speed * dt * 1.8; });
+  }
+  return dist;
+}
+
+// ---- simple road routing: emergency vehicles drive along the streets, not over grass ----
+function roadPointNear(p) {
+  const onNS = Math.abs(p.x) <= 18, onEW = Math.abs(p.z) <= 18;
+  if (onNS || onEW) return new THREE.Vector3(p.x, 0, p.z);
+  return Math.abs(p.x) < Math.abs(p.z) ? new THREE.Vector3(0, 0, p.z) : new THREE.Vector3(p.x, 0, 0);
+}
+function buildRoute(from, to) {
+  const a = roadPointNear(from), b = roadPointNear(to);
+  const pts = [a];
+  const aNS = Math.abs(a.x) <= 18, bNS = Math.abs(b.x) <= 18;
+  const aEW = Math.abs(a.z) <= 18, bEW = Math.abs(b.z) <= 18;
+  const needed = !((aNS && bNS) || (aEW && bEW)) && from.distanceTo(to) > 140;
+  if (needed) pts.push(new THREE.Vector3(0, 0, 0)); // turn at the junction
+  pts.push(b, new THREE.Vector3(to.x, 0, to.z));
+  return pts;
+}
+function followRoute(v, target, speed, dt) {
+  if (!v._route || !v._routeTo || v._routeTo.distanceTo(target) > 45) {
+    v._route = buildRoute(v.group.position, target);
+    v._routeTo = target.clone();
+    v._routeIdx = 0;
+  }
+  const wp = v._route[v._routeIdx] || target;
+  const d = driveVehicle(v, wp, speed, dt);
+  if (d < 10 && v._routeIdx < v._route.length - 1) v._routeIdx++;
+  return v.group.position.distanceTo(target);
+}
+
+function startAmbulanceSequence() {
+  if (seqState !== "none") return;
+  const p = inCar ? car.position : man.position;
+  patientPos.copy(p);
+  inCar = false; carSpd = 0;
+  man.visible = true;
+  man.position.set(patientPos.x, 0.9, patientPos.z);
+  bed.visible = true;
+  bed.position.set(patientPos.x, 0.55, patientPos.z);
+  seqState = "enroute";
+  seqTimer = 0;
+}
+
+// ===== NEW: hood crash into a building -> blood + fire + ambulance & firefighter =====
+function triggerAccident(impactPos, speed) {
+  if (seqState !== "none" || !inCar) return;
+  crashSpeed = speed;
+  crashPos.copy(car.position);
+  patientPos.copy(car.position);
+  inCar = false; carSpd = 0;
+
+  // Driver is thrown out at the hood, injured and bleeding
+  const fwd = new THREE.Vector3(Math.sin(car.rotation.y), 0, Math.cos(car.rotation.y));
+  man.visible = true;
+  man.position.copy(car.position).addScaledVector(fwd, 2.8); man.position.y = 0;
+  man.rotation.y = car.rotation.y + Math.PI / 2; // lying-ish pose
+  bed.visible = true;
+  bed.position.set(man.position.x, 0.55, man.position.z);
+
+  // BLOOD: burst at impact + on the man + pool on ground + splatter on hood + red screen
+  carDamage = Math.min(100, carDamage + 55);
+  spawnBlood(impactPos, 55);
+  spawnBlood(man.position.clone().setY(1.3), 35);
+  bloodPool.visible = true;
+  bloodPool.position.set(impactPos.x, 0.15, impactPos.z);
+  hoodBlood.visible = true;
+  manBlood.visible = true;
+  bloodOverlay.style.opacity = "0.6";
+
+  // FIRE: only on a hard hit
+  isBurning = speed > 14;
+  if (isBurning) {
+    fireLight.visible = true;
+    fireLight.position.copy(impactPos).setY(2);
+    spawnFire(hoodWorldPos(), 30);
+  }
+
+  seqState = "emergency_enroute";
+  seqTimer = 0;
+}
+
+function clearEmergencyEffects() {
+  bloodPool.visible = false;
+  hoodBlood.visible = false;
+  manBlood.visible = false;
+  bloodOverlay.style.opacity = "0";
+  isBurning = false;
+  fireLight.visible = false;
+  firefighter.group.visible = false;
+  // Fire truck returns to the station for the next call
+  fireObj.group.position.copy(fireTruckHome);
+  fireObj.group.rotation.y = Math.PI;
+}
+
+// Push a circle (car or man) out of a building AABB. Returns true if it hit.
+function collideCircle(pos, radius) {
+  for (const c of colliders) {
+    const closestX = Math.max(c.x - c.hw, Math.min(pos.x, c.x + c.hw));
+    const closestZ = Math.max(c.z - c.hd, Math.min(pos.z, c.z + c.hd));
+    const dx = pos.x - closestX, dz = pos.z - closestZ;
+    const dist = Math.hypot(dx, dz);
+    if (dist >= radius) continue;
+    if (dist > 0.001) {
+      pos.x += (dx / dist) * (radius - dist);
+      pos.z += (dz / dist) * (radius - dist);
+    } else {
+      // Center inside the box: push out along the smallest penetration axis
+      const pushX = (c.hw + radius) - Math.abs(pos.x - c.x);
+      const pushZ = (c.hd + radius) - Math.abs(pos.z - c.z);
+      if (pushX < pushZ) pos.x += (pos.x >= c.x ? pushX : -pushX);
+      else pos.z += (pos.z >= c.z ? pushZ : -pushZ);
+    }
+    return c;
+  }
+  return null;
+}
+
+function checkCarCollision() {
+  if (!inCar || seqState !== "none") return;
+  const hit = collideCircle(car.position, 2.4);
+  if (!hit) return;
+
+  const impactSpeed = Math.abs(carSpd);
+  const fwd = new THREE.Vector3(Math.sin(car.rotation.y), 0, Math.cos(car.rotation.y));
+  const toBuilding = new THREE.Vector3(hit.x - car.position.x, 0, hit.z - car.position.z).normalize();
+  const hoodHit = fwd.dot(toBuilding) > 0.35; // building is in FRONT of the car (the hood)
+  const impactPos = hoodWorldPos();
+
+  if (hoodHit && impactSpeed >= 5) {
+    triggerAccident(impactPos, impactSpeed); // 💥 blood + ambulance + firefighter
+  } else if (hoodHit && impactSpeed >= 2) {
+    carDamage = Math.min(100, carDamage + 12);
+    spawnBlood(impactPos, 12); // small scrape — a little blood, no emergency yet
+    carSpd = -carSpd * 0.25;
+  } else {
+    carSpd = -carSpd * 0.25; // side/back bump — just bounce off
+  }
+}
+
+// ===== POLICE: you broke a rule -> police comes for you =====
+function triggerPolice(text, fine, force = false) {
+  if (seqState !== "none" || insideBuilding) return;
+  if (!force && (policeState !== "patrol" || violationCooldown > 0)) return;
+  violationText = text; violationFine = fine; finePaid = false;
+  policeState = "responding"; // police car chases you while you can still drive
+  chaseTime = 0;
+  // Police joins the chase from just behind you, so they actually catch you
+  const p = inCar ? car.position : man.position;
+  const fx = Math.sin(car.rotation.y), fz = Math.cos(car.rotation.y);
+  copObj.group.position.set(
+    Math.max(-worldHalf + 30, Math.min(worldHalf - 30, p.x - fx * 68)),
+    0,
+    Math.max(-worldHalf + 30, Math.min(worldHalf - 30, p.z - fz * 68))
+  );
+}
+
+function checkTrafficViolations(now) {
+  if (!inCar || seqState !== "none" || policeState !== "patrol") return;
+  const lights = lightStates(now);
+  const p = car.position, prev = prevCarPos;
+  const fwdZ = Math.cos(car.rotation.y), fwdX = Math.sin(car.rotation.y);
+
+  // 1) RUNNING A RED LIGHT: crossing a stop line while your light is red
+  let ranRed = false;
+  if (lights.ns === "red" && Math.abs(p.x) < 18 && carSpd > 2) {
+    if ((prev.z < -22 && p.z >= -22 && fwdZ > 0.3) || (prev.z > 22 && p.z <= 22 && fwdZ < -0.3)) ranRed = true;
+  }
+  if (lights.ew === "red" && Math.abs(p.z) < 18 && carSpd > 2) {
+    if ((prev.x < -22 && p.x >= -22 && fwdX > 0.3) || (prev.x > 22 && p.x <= 22 && fwdX < -0.3)) ranRed = true;
+  }
+  if (ranRed) { triggerPolice("🔴 You ran a RED LIGHT!", 500); return; }
+
+  // 2) SPEEDING: police clock you almost immediately now
+  if (Math.abs(carSpd) > SPEED_LIMIT) {
+    speedingTimer += 1 / 60;
+    if (speedingTimer > 0.08 || Math.abs(carSpd) > 140) { triggerPolice(`🚗 Speeding! ${Math.abs(Math.round(carSpd))} km/h in a ${SPEED_LIMIT} zone`, 300); speedingTimer = 0; return; }
+  } else speedingTimer = 0;
+
+  // 3) CROSSING THE CENTER LINE / WRONG WAY on a main road
+  let wrongWay = false;
+  if (Math.abs(p.x) < 18 && Math.abs(p.z) > 18) {           // on the NS road
+    if (fwdZ > 0.5 && p.x < -2) wrongWay = true;            // going north but on the southbound side
+    if (fwdZ < -0.5 && p.x > 2) wrongWay = true;            // going south but on the northbound side
+  }
+  if (Math.abs(p.z) < 18 && Math.abs(p.x) > 18) {           // on the EW road
+    if (fwdX > 0.5 && p.z > 2) wrongWay = true;             // going east but on the westbound side
+    if (fwdX < -0.5 && p.z < -2) wrongWay = true;           // going west but on the eastbound side
+  }
+  if (wrongWay) {
+    wrongWayTimer += 1 / 60;
+    if (wrongWayTimer > 0.2) { triggerPolice("↔️ You crossed the center line / wrong way!", 400); wrongWayTimer = 0; return; }
+  } else wrongWayTimer = 0;
+
+  // 4) BRAKE-CHECK: hard braking (S) at speed with the police car right behind you
+  const distToCop = copObj.group.position.distanceTo(p);
+  if (keys.s && Math.abs(carSpd) > 15 && distToCop < 30 && policeState === "patrol") {
+    const behind = new THREE.Vector3(copObj.group.position.x - p.x, 0, copObj.group.position.z - p.z)
+      .dot(new THREE.Vector3(fwdX, 0, fwdZ));
+    if (behind < 0) { triggerPolice("🚨 You brake-checked the police car!", 350); return; }
+  }
+}
+
+// ==========================================================================
+//  INTERIORS — walk into any building (sofa, bed, desks, showroom floor...)
+// ==========================================================================
+const INTERIOR_Y = -900;
+const interiors = {};
+let interiorIndex = 0;
+
+function makeInterior(kind, title) {
+  const g = new THREE.Group();
+  const cx = interiorIndex++ * 420;
+  g.position.set(cx, INTERIOR_Y, 0);
+
+  const floorMat = new THREE.MeshStandardMaterial({ color: kind === "home" ? "#b98b5e" : kind === "showroom" ? "#1e293b" : "#cbd5e1", roughness: .8 });
+  const wallMat = new THREE.MeshStandardMaterial({ color: kind === "showroom" ? "#334155" : "#f1f5f9", roughness: .9, side: THREE.DoubleSide });
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(44, 0.6, 44), floorMat); floor.position.y = -0.3; g.add(floor);
+  const ceil = new THREE.Mesh(new THREE.BoxGeometry(44, 0.6, 44), new THREE.MeshStandardMaterial({ color: "#e2e8f0" })); ceil.position.y = 13; g.add(ceil);
+  [-22, 22].forEach(dx => { const w = new THREE.Mesh(new THREE.BoxGeometry(0.6, 14, 44), wallMat); w.position.set(dx, 6.5, 0); g.add(w); });
+  [-22, 22].forEach(dz => { const w = new THREE.Mesh(new THREE.BoxGeometry(44, 14, 0.6), wallMat); w.position.set(0, 6.5, dz); g.add(w); });
+  const light = new THREE.PointLight("#fff7ed", 1.4, 70); light.position.set(0, 11, 0); g.add(light);
+
+  const woodMat = new THREE.MeshStandardMaterial({ color: "#92400e" });
+  const softMat = new THREE.MeshStandardMaterial({ color: "#1d4ed8" });
+  const darkMat = new THREE.MeshStandardMaterial({ color: "#0f172a" });
+
+  if (kind === "home") {
+    // SOFA
+    const sofa = new THREE.Group();
+    const sofaBase = new THREE.Mesh(new THREE.BoxGeometry(10, 1, 4), softMat); sofaBase.position.set(0, 1, 0);
+    sofa.add(sofaBase);
+    const back = new THREE.Mesh(new THREE.BoxGeometry(10, 3, 1), softMat); back.position.set(0, 2.5, -1.5);
+    const armL = new THREE.Mesh(new THREE.BoxGeometry(1, 2, 4), softMat); armL.position.set(-4.8, 1.8, 0);
+    const armR = armL.clone(); armR.position.x = 4.8;
+    sofa.add(back, armL, armR); sofa.position.set(-11, 0, 8); sofa.rotation.y = 0.5; g.add(sofa);
+    // TV
+    const tvStand = new THREE.Mesh(new THREE.BoxGeometry(9, 1.6, 2.6), woodMat); tvStand.position.set(-11, 0.8, -8);
+    const tv = new THREE.Mesh(new THREE.BoxGeometry(8, 4.6, 0.4), darkMat); tv.position.set(-11, 4, -8);
+    const screen = new THREE.Mesh(new THREE.BoxGeometry(7.2, 4, 0.2), emis("#0ea5e9")); screen.position.set(-11, 4, -7.7);
+    g.add(tvStand, tv, screen);
+    // BED
+    const bedBase = new THREE.Mesh(new THREE.BoxGeometry(9, 1.2, 13), woodMat); bedBase.position.set(11, 0.6, 6);
+    const mattress = new THREE.Mesh(new THREE.BoxGeometry(8.6, 1.2, 12.6), new THREE.MeshStandardMaterial({ color: "#f8fafc" })); mattress.position.set(11, 1.8, 6);
+    const blanket = new THREE.Mesh(new THREE.BoxGeometry(8.7, 0.5, 8), new THREE.MeshStandardMaterial({ color: "#ef4444" })); blanket.position.set(11, 2.5, 8);
+    const pillow = new THREE.Mesh(new THREE.BoxGeometry(5, 0.8, 2.4), new THREE.MeshStandardMaterial({ color: "#e2e8f0" })); pillow.position.set(11, 2.6, 1.6);
+    const headboard = new THREE.Mesh(new THREE.BoxGeometry(9.4, 4, 0.8), woodMat); headboard.position.set(11, 2, -0.8);
+    g.add(bedBase, mattress, blanket, pillow, headboard);
+    // table + rug + lamp + plant
+    const table = new THREE.Mesh(new THREE.BoxGeometry(6, 0.4, 4), woodMat); table.position.set(-2, 2.4, -16);
+    const leg1 = new THREE.Mesh(new THREE.BoxGeometry(0.5, 2.4, 0.5), woodMat); leg1.position.set(-2.4, 1.2, 12.6);
+    const leg2 = leg1.clone(); leg2.position.set(2.4, 1.2, 12.6);
+    const rug = new THREE.Mesh(new THREE.BoxGeometry(16, 0.12, 12), new THREE.MeshStandardMaterial({ color: "#7c3aed" })); rug.position.set(0, 0.06, 4);
+    const plant = new THREE.Mesh(new THREE.SphereGeometry(2, 10, 10), new THREE.MeshStandardMaterial({ color: "#15803d" })); plant.position.set(18, 3, 16);
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1, 2, 10), new THREE.MeshStandardMaterial({ color: "#b45309" })); pot.position.set(18, 1, 16);
+    g.add(table, leg1, leg2, rug, plant, pot);
+  } else if (kind === "jobcenter") {
+    for (let i = -1; i <= 1; i++) {
+      const desk = new THREE.Mesh(new THREE.BoxGeometry(10, 0.5, 4), woodMat); desk.position.set(i * 14, 2.4, -6);
+      const legA = new THREE.Mesh(new THREE.BoxGeometry(0.5, 2.4, 0.5), woodMat); legA.position.set(i * 14 - 4, 1.2, -6);
+      const mon = new THREE.Mesh(new THREE.BoxGeometry(3.6, 2.4, 0.2), darkMat); mon.position.set(i * 14, 3.9, -7);
+      const scr = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2, 0.12), emis("#22c55e")); scr.position.set(i * 14, 3.9, -6.85);
+      const chair = new THREE.Mesh(new THREE.BoxGeometry(3, 1, 3), darkMat); chair.position.set(i * 14, 1, -12);
+      g.add(desk, legA, mon, scr, chair);
+    }
+    // job board with coloured cards
+    const board = new THREE.Mesh(new THREE.BoxGeometry(24, 10, 0.6), new THREE.MeshStandardMaterial({ color: "#f8fafc" })); board.position.set(0, 8, -21.2);
+    g.add(board);
+    for (let i = 0; i < 9; i++) {
+      const card = new THREE.Mesh(new THREE.BoxGeometry(4, 3, 0.2), new THREE.MeshStandardMaterial({ color: ["#fde047", "#22d3ee", "#f472b6"][i % 3] }));
+      card.position.set(-9 + (i % 5) * 4.5, 10 - Math.floor(i / 5) * 3.6, -20.8); g.add(card);
+    }
+    const counter = new THREE.Mesh(new THREE.BoxGeometry(20, 3, 3), woodMat); counter.position.set(0, 1.5, 10); g.add(counter);
+  } else if (kind === "showroom") {
+    const podium = new THREE.Mesh(new THREE.CylinderGeometry(9, 9, 1.2, 24), new THREE.MeshStandardMaterial({ color: "#0f172a" })); podium.position.y = 0.6; g.add(podium);
+    const displayCar = makeCar("#e11d48", 2.7, 1.1, 5.6, "sports");
+    displayCar.group.position.set(0, 1.2, 0); displayCar.group.rotation.y = 0.7; g.add(displayCar.group);
+    const displayBike = makeBike("#22d3ee");
+    displayBike.group.position.set(-13, 0.2, 10); displayBike.group.rotation.y = 0.6; g.add(displayBike.group);
+    const displayJet = makeJet("#94a3b8");
+    displayJet.group.position.set(12, 0.4, 12); displayJet.group.rotation.y = 2.4; displayJet.group.scale.setScalar(0.8); g.add(displayJet.group);
+    for (let i = 0; i < 4; i++) {
+      const spot = new THREE.PointLight("#ffffff", 1.1, 40); spot.position.set(-12 + i * 8, 12, -12 + (i % 2) * 24); g.add(spot);
+    }
+    const desk = new THREE.Mesh(new THREE.BoxGeometry(8, 3, 3), woodMat); desk.position.set(-16, 1.5, -16); g.add(desk);
+  } else if (kind === "police") {
+    const desk = new THREE.Mesh(new THREE.BoxGeometry(16, 3, 5), darkMat); desk.position.set(0, 1.5, -14); g.add(desk);
+    const locker = new THREE.Mesh(new THREE.BoxGeometry(10, 12, 3), new THREE.MeshStandardMaterial({ color: "#1e3a8a" })); locker.position.set(-16, 6, -20); g.add(locker);
+    const cell = new THREE.Group();
+    for (let i = 0; i < 8; i++) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.3, 12, 0.3), steelMat); bar.position.set(-9 + i * 2.4, 6, 0); cell.add(bar);
+    }
+    cell.position.set(6, 0, -6); g.add(cell);
+    const cellBed = new THREE.Mesh(new THREE.BoxGeometry(4, 1, 9), new THREE.MeshStandardMaterial({ color: "#64748b" })); cellBed.position.set(12, 0.5, -6); g.add(cellBed);
+  } else if (kind === "hospital" || kind === "fire") {
+    // hospital / fire stations
+    const bedA = new THREE.Mesh(new THREE.BoxGeometry(6, 1, 12), new THREE.MeshStandardMaterial({ color: "#f8fafc" })); bedA.position.set(-10, 1, 4); g.add(bedA);
+    const bedB = bedA.clone(); bedB.position.set(10, 1, 4); g.add(bedB);
+    const monitor = new THREE.Mesh(new THREE.BoxGeometry(2, 3, 1), darkMat); monitor.position.set(0, 4, -2); g.add(monitor);
+    const mScreen = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.4, 0.15), emis("#22c55e")); mScreen.position.set(0, 4.4, -1.4); g.add(mScreen);
+    const cabinet = new THREE.Mesh(new THREE.BoxGeometry(14, 8, 3), new THREE.MeshStandardMaterial({ color: "#e2e8f0" })); cabinet.position.set(0, 4, -20); g.add(cabinet);
+  } else if (kind === "office") {
+    const carpet = new THREE.Mesh(new THREE.BoxGeometry(40, 0.1, 40), new THREE.MeshStandardMaterial({ color: "#334155" })); carpet.position.y = 0.06; g.add(carpet);
+    for (let i = -1; i <= 1; i++) {
+      const desk = new THREE.Mesh(new THREE.BoxGeometry(9, 0.4, 4), woodMat); desk.position.set(i * 13, 2.4, -4);
+      const mon = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.2, 0.2), darkMat); mon.position.set(i * 13, 3.8, -5);
+      const scr = new THREE.Mesh(new THREE.BoxGeometry(3, 1.8, 0.12), emis("#38bdf8")); scr.position.set(i * 13, 3.8, -4.85);
+      const chair = new THREE.Mesh(new THREE.BoxGeometry(3, 1, 3), softMat); chair.position.set(i * 13, 1, 0);
+      g.add(desk, mon, scr, chair);
+    }
+    const counter = new THREE.Mesh(new THREE.BoxGeometry(18, 3.2, 3), woodMat); counter.position.set(0, 1.6, -12); g.add(counter);
+    const lift = new THREE.Mesh(new THREE.BoxGeometry(10, 9, 0.6), steelMat); lift.position.set(0, 4.5, -21.4); g.add(lift);
+    const liftSeam = new THREE.Mesh(new THREE.BoxGeometry(0.3, 9, 0.7), darkMat); liftSeam.position.set(0, 4.5, -21.1); g.add(liftSeam);
+    const plant1 = new THREE.Mesh(new THREE.SphereGeometry(1.8, 10, 10), new THREE.MeshStandardMaterial({ color: "#15803d" })); plant1.position.set(17, 3, 17);
+    const pot1 = new THREE.Mesh(new THREE.CylinderGeometry(1, 0.85, 1.8, 10), new THREE.MeshStandardMaterial({ color: "#b45309" })); pot1.position.set(0.9 * 17, 0.9, 17);
+    const plant2 = plant1.clone(); plant2.position.set(-17, 3, 17);
+    const pot2 = pot1.clone(); pot2.position.set(-17, 0.9, 17);
+    g.add(plant1, pot1, plant2, pot2);
+  }
+
+  scene.add(g);
+  interiors[kind] = { group: g, spawn: new THREE.Vector3(cx, INTERIOR_Y, 4), bounds: { hw: 20.5, hd: 20.5 }, cx, cz: 0, label: title };
+  return interiors[kind];
+}
+["home", "jobcenter", "showroom", "police", "hospital", "office"].forEach(k => makeInterior(k, k === "office" ? "OFFICE BUILDING" : k.toUpperCase()));
+let insideBuilding = null;
+
+function nearestDoor() {
+  let best = null, bd = 11;
+  for (const d of doors) {
+    const dist = Math.hypot(man.position.x - d.x, man.position.z - d.z);
+    if (dist < bd) { bd = dist; best = d; }
+  }
+  return best;
+}
+function enterBuilding(d) {
+  const room = interiors[d.kind] || interiors.home;
+  insideBuilding = { door: d, room, label: d.label };
+  man.position.copy(room.spawn);
+  man.rotation.y = Math.PI;
+  manVy = 0;
+  hud.textContent = `Inside ${d.label} — press F to leave.`;
+}
+function exitBuilding() {
+  const d = insideBuilding.door;
+  insideBuilding = null;
+  man.position.set(d.x, 0, d.z + 6);
+  man.rotation.y = Math.PI;
+}
+function toggleBuilding() {
+  if (seqState !== "none") return;
+  if (insideBuilding) { exitBuilding(); return; }
+  if (inCar) { hud.textContent = "Park the car and press O to get out first."; return; }
+  const d = nearestDoor();
+  if (d) enterBuilding(d);
+}
+
+// ==========================================================================
+//  JOB FINDER — make money by delivering / taxi fares
+// ==========================================================================
+let job = null;
+const jobMarker = new THREE.Group();
+const ring = new THREE.Mesh(new THREE.TorusGeometry(9, 0.9, 8, 32), new THREE.MeshStandardMaterial({ color: "#22c55e", emissive: "#16a34a", emissiveIntensity: 1.6 }));
+ring.rotation.x = -Math.PI / 2; jobMarker.add(ring);
+const beam = new THREE.Mesh(new THREE.CylinderGeometry(8.2, 8.2, 40, 20, 1, true), new THREE.MeshStandardMaterial({ color: "#22c55e", transparent: true, opacity: .22, side: THREE.DoubleSide }));
+beam.position.y = 20; jobMarker.add(beam);
+jobMarker.visible = false; scene.add(jobMarker);
+
+function jobFinderAvailable() {
+  if (insideBuilding) return insideBuilding.room === interiors.jobcenter;
+  return Math.hypot(man.position.x - jobX, man.position.z - jobZ) < 60 || Math.hypot(car.position.x - jobX, car.position.z - jobZ) < 60;
+}
+function acceptJob() {
+  if (job) { hud.textContent = `You already have a job: ${job.label} — ${Math.round(job.targetDistance())}m away.`; return; }
+  if (!jobFinderAvailable()) { hud.textContent = "Find the JOB CENTER (teal building with the yellow JOBS sign) to get work."; return; }
+  const ang = Math.random() * Math.PI * 2, rad = 320 + Math.random() * 900;
+  const target = new THREE.Vector3(Math.cos(ang) * rad, 0, Math.sin(ang) * rad);
+  const kind = Math.random() < .5 ? "TAXI FARE" : "DELIVERY";
+  job = {
+    label: `${kind} → ${Math.round(rad)}m ${Math.cos(ang) > 0 ? "east" : "west"}${Math.sin(ang) > 0 ? "-south" : "-north"}`,
+    target, reward: 250 + Math.round(rad * 0.6),
+    targetDistance: () => (inCar ? car.position : man.position).distanceTo(target)
+  };
+  jobMarker.visible = true;
+  jobMarker.position.set(target.x, roadHeightAt(target.x, target.z) + 0.1, target.z);
+  hud.textContent = `💼 New job: ${job.label}. Reward AED ${job.reward}. Follow the green ring!`;
+}
+function updateJob() {
+  if (!job) { jobMarker.visible = false; return; }
+  jobMarker.visible = true;
+  ring.scale.setScalar(1 + Math.sin(performance.now() * 0.004) * 0.08);
+  ring.rotation.z += 0.02;
+  const p = inCar ? car.position : man.position;
+  if (p.distanceTo(job.target) < 13) {
+    money += job.reward;
+    hud.textContent = `✅ Job complete! +AED ${job.reward} — total AED ${money}. Press J for another job.`;
+    job = null; jobMarker.visible = false;
+  }
+}
+
+// ==========================================================================
+//  BUY / STEAL vehicles
+// ==========================================================================
+function nearestVehicle(maxDist = 12) {
+  const p = inCar ? car.position : man.position;
+  let best = null, bd = maxDist;
+  for (const v of parkedVehicles) {
+    if (v.gone) continue;
+    const d = p.distanceTo(v.obj.group.position);
+    if (d < bd) { bd = d; best = v; }
+  }
+  return best;
+}
+function buyVehicle() {
+  const v = nearestVehicle(10);
+  if (!v) { hud.textContent = "Stand next to a showroom display vehicle to buy it."; return; }
+  if (!v.forSale) { hud.textContent = "That one isn't for sale."; return; }
+  if (money < v.price) { hud.textContent = `❌ Need AED ${v.price} — you have ${money}. Get a job (J) at the JOB CENTER.`; return; }
+  money -= v.price;
+  v.forSale = false; v.owned = true;
+  applyVehicleSkin(v.type, v.color);
+  hud.textContent = `✅ Bought the ${v.type.toUpperCase()} for AED ${v.price}! It's yours — press G to take it.`;
+}
+function stealVehicle() {
+  const v = nearestVehicle(12);
+  if (!v) { hud.textContent = "Get closer to a vehicle to steal it (press G)."; return; }
+  v.gone = true;
+  v.obj.group.visible = false;
+  applyVehicleSkin(v.type, v.color);
+  const heavy = ["police", "ambulance", "fire", "military", "jet"].includes(v.type);
+  violationCooldown = 0;
+  triggerPolice(heavy ? `🚨 You stole a ${v.type.toUpperCase()}!` : `🚗 You stole a ${v.type}!`, heavy ? 900 : 600, true);
+  hud.textContent = `🚗 You stole the ${v.type.toUpperCase()}! The alarm is screaming — police incoming.`;
+}
+
+// ==========================================================================
+//  WORLD: time of day, rain, weather cycle
+// ==========================================================================
+const PHASES = {
+  morning: { sky: "#7dd3fc", fog: "#bae6fd", sun: 1.0, sunCol: "#fef3c7", amb: 0.9, label: "Morning" },
+  day:     { sky: "#0ea5e9", fog: "#0ea5e9", sun: 1.3, sunCol: "#fffbeb", amb: 0.95, label: "Day" },
+  evening: { sky: "#f97316", fog: "#fb923c", sun: 0.65, sunCol: "#fdba74", amb: 0.55, label: "Evening" },
+  night:   { sky: "#0b1220", fog: "#0b1220", sun: 0.16, sunCol: "#93c5fd", amb: 0.36, label: "Night" }
+};
+let phase = "morning", autoTime = true, phaseTimer = 0;
+let raining = false, snowing = false, autoWeather = true, weatherTimer = 0;
+
+// rain particle cloud that follows the camera
+const RAIN_N = 3200;
+const rainGeo = new THREE.BufferGeometry();
+const rainPos = new Float32Array(RAIN_N * 3);
+for (let i = 0; i < RAIN_N; i++) {
+  rainPos[i * 3] = (Math.random() - .5) * 150;
+  rainPos[i * 3 + 1] = Math.random() * 90;
+  rainPos[i * 3 + 2] = (Math.random() - .5) * 150;
+}
+rainGeo.setAttribute("position", new THREE.BufferAttribute(rainPos, 3));
+const rainPts = new THREE.Points(rainGeo, new THREE.PointsMaterial({ color: "#dbeafe", size: 0.3, transparent: true, opacity: .8 }));
+rainPts.visible = false; rainPts.frustumCulled = false; scene.add(rainPts);
+
+// snow cloud (same idea as rain, slow drifting flakes)
+const SNOW_N = 2600;
+const snowGeo = new THREE.BufferGeometry();
+const snowPos = new Float32Array(SNOW_N * 3);
+for (let i = 0; i < SNOW_N; i++) {
+  snowPos[i * 3] = (Math.random() - .5) * 170;
+  snowPos[i * 3 + 1] = Math.random() * 90;
+  snowPos[i * 3 + 2] = (Math.random() - .5) * 170;
+}
+snowGeo.setAttribute("position", new THREE.BufferAttribute(snowPos, 3));
+const snowPts = new THREE.Points(snowGeo, new THREE.PointsMaterial({ color: "#ffffff", size: 0.85, transparent: true, opacity: .95, depthWrite: false }));
+snowPts.visible = false; snowPts.frustumCulled = false; scene.add(snowPts);
+
+const skyMat = ground.material;
+function worldStatus() {
+  const el = document.getElementById("worldStatus");
+  const ph = PHASES[phase];
+  const w = snowing ? " · ❄️ snowing" : (raining ? " · 🌧️ raining" : " · ☀️ clear");
+  if (el) el.textContent = `Now: ${ph.label}${w} · auto time ${autoTime ? "ON" : "OFF"} · auto weather ${autoWeather ? "ON" : "OFF"}`;
+}
+function applyEnv() {
+  const ph = PHASES[phase];
+  const wet = raining || snowing;
+  const sky = snowing ? "#cbd5e1" : (raining ? "#64748b" : ph.sky);
+  scene.background.set(sky);
+  scene.fog.color.set(snowing ? "#dbe4ee" : (raining ? "#64748b" : ph.fog));
+  scene.fog.near = snowing ? 90 : (raining ? 120 : 360);
+  scene.fog.far = snowing ? 900 : (raining ? 1300 : 2600);
+  sun.intensity = ph.sun * (wet ? 0.5 : 1);
+  sun.color.set(ph.sunCol);
+  ambientLight.intensity = ph.amb * (wet ? 1.25 : 1);
+  rainPts.visible = raining;
+  snowPts.visible = snowing;
+  skyMat.color.set(snowing ? "#e2e8f0" : "#15803d");   // snow-covered ground
+  worldStatus();
+}
+function setPhase(p) { phase = p; applyEnv(); }
+function setWeather(mode) {
+  raining = mode === "rain";
+  snowing = mode === "snow";
+  applyEnv();
+}
+function setRain(on) { setWeather(on ? "rain" : "dry"); }
+
+function updateWorld(dt) {
+  if (autoTime) {
+    phaseTimer += dt;
+    if (phaseTimer > 45) { // morning -> day -> evening -> night -> morning
+      phaseTimer = 0;
+      setPhase({ morning: "day", day: "evening", evening: "night", night: "morning" }[phase]);
+    }
+  }
+  if (autoWeather) {
+    weatherTimer += dt;
+    if (weatherTimer > 70) { // clear -> rain -> snow -> clear
+      weatherTimer = 0;
+      setWeather(snowing ? "dry" : (raining ? "snow" : "rain"));
+    }
+  }
+  if (raining) {
+    const pos = rainGeo.attributes.position.array;
+    const camX = cam.position.x, camY = cam.position.y, camZ = cam.position.z;
+    for (let i = 0; i < RAIN_N; i++) {
+      pos[i * 3 + 1] -= 95 * dt;
+      if (pos[i * 3 + 1] < -10) {
+        pos[i * 3 + 1] = 70 + Math.random() * 20;
+        pos[i * 3] = (Math.random() - .5) * 150;
+        pos[i * 3 + 2] = (Math.random() - .5) * 150;
+      }
+    }
+    rainGeo.attributes.position.needsUpdate = true;
+    rainPts.position.set(camX, camY, camZ);
+  }
+  if (snowing) {
+    const pos = snowGeo.attributes.position.array;
+    const camX = cam.position.x, camY = cam.position.y, camZ = cam.position.z;
+    const t = performance.now() * 0.001;
+    for (let i = 0; i < SNOW_N; i++) {
+      pos[i * 3 + 1] -= 14 * dt;                       // slow fall
+      pos[i * 3] += Math.sin(t + i) * 6 * dt;          // gentle drift
+      pos[i * 3 + 2] += Math.cos(t * 0.7 + i) * 4 * dt;
+      if (pos[i * 3 + 1] < -10) {
+        pos[i * 3 + 1] = 70 + Math.random() * 20;
+        pos[i * 3] = (Math.random() - .5) * 170;
+        pos[i * 3 + 2] = (Math.random() - .5) * 170;
+      }
+    }
+    snowGeo.attributes.position.needsUpdate = true;
+    snowPts.position.set(camX, camY, camZ);
+  }
+}
+
+// World tab buttons
+document.querySelectorAll(".timeBtn").forEach(b => b.addEventListener("click", () => setPhase(b.dataset.phase)));
+document.getElementById("autoTimeBtn").addEventListener("click", e => { autoTime = !autoTime; phaseTimer = 0; e.target.textContent = `⏱️ Auto cycle: ${autoTime ? "ON" : "OFF"}`; worldStatus(); });
+const wBtn = (id, mode) => {
+  const el = document.getElementById(id);
+  if (el) el.addEventListener("click", () => { setWeather(mode); autoWeather = false; document.getElementById("autoWeatherBtn").textContent = "⏱️ Auto weather: OFF"; });
+};
+wBtn("rainOnBtn", "rain"); wBtn("snowOnBtn", "snow"); wBtn("rainOffBtn", "dry");
+document.getElementById("autoWeatherBtn").addEventListener("click", e => { autoWeather = !autoWeather; weatherTimer = 0; e.target.textContent = `⏱️ Auto weather: ${autoWeather ? "ON" : "OFF"}`; applyEnv(); });
+applyEnv();
+
+// ==========================================================================
+//  ITEMS: torch / phone / umbrella (bottom hotbar)
+// ==========================================================================
+const torchLight = new THREE.SpotLight("#fff8dc", 0, 150, 0.55, 0.45, 1.1);
+torchLight.visible = false;
+scene.add(torchLight);
+const torchTarget = new THREE.Object3D(); scene.add(torchTarget);
+torchLight.target = torchTarget;
+let torchOn = false, umbrellaOn = false;
+
+const umbrella = new THREE.Group();
+const canopy = new THREE.Mesh(new THREE.ConeGeometry(1.5, 0.85, 12, 1, true), new THREE.MeshStandardMaterial({ color: "#0ea5e9", side: THREE.DoubleSide }));
+canopy.position.y = 0.2;
+const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.6, 6), new THREE.MeshStandardMaterial({ color: "#334155" }));
+shaft.position.y = -1.3;
+umbrella.add(canopy, shaft);
+umbrella.position.set(0.45, 3.5, 0);
+umbrella.visible = false;
+man.add(umbrella);
+
+function setSlotHighlight() {
+  document.querySelectorAll(".slot").forEach(b => {
+    const on = (b.dataset.item === "torch" && torchOn) || (b.dataset.item === "umbrella" && umbrellaOn);
+    b.style.borderColor = on ? "#22c55e" : "#334155";
+    b.style.background = on ? "rgba(22,101,52,.95)" : "rgba(15,23,42,.94)";
+  });
+}
+function toggleTorch() {
+  torchOn = !torchOn;
+  torchLight.visible = torchOn;
+  torchLight.intensity = torchOn ? 3.2 : 0;
+  setSlotHighlight();
+  hud.textContent = torchOn ? "🔦 Torch on" : "🔦 Torch off";
+}
+function toggleUmbrella() {
+  umbrellaOn = !umbrellaOn;
+  umbrella.visible = umbrellaOn;
+  setSlotHighlight();
+  hud.textContent = umbrellaOn ? `☂️ Umbrella up — you stay dry${snowing ? " from the snow" : (raining ? " from the rain" : "")}` : "☂️ Umbrella closed";
+}
+function updateItems() {
+  const base = inCar ? car.position : man.position;
+  const yaw = inCar ? car.rotation.y : man.rotation.y;
+  const fx = Math.sin(yaw), fz = Math.cos(yaw);
+  torchLight.position.set(base.x + fx * 1.5, (inCar ? 1.6 : 2.6) + base.y, base.z + fz * 1.5);
+  torchTarget.position.set(base.x + fx * 40, base.y + 0.6, base.z + fz * 40);
+  if (umbrellaOn && inCar) { umbrella.visible = false; }
+  else if (umbrellaOn) { umbrella.visible = true; }
+}
+document.querySelectorAll(".slot").forEach(b => b.addEventListener("click", () => {
+  if (b.dataset.item === "torch") toggleTorch();
+  if (b.dataset.item === "umbrella") toggleUmbrella();
+  if (b.dataset.item === "phone") showSettings("phone");
+}));
+
+// ==========================================================================
+//  POLICE CHAT — they ask what happened, you answer in chat
+// ==========================================================================
+const chatBox = document.getElementById("chat"), chatLog = document.getElementById("chatLog");
+const chatQuick = document.getElementById("chatQuick"), chatInput = document.getElementById("chatInput");
+let chatAnswered = false;
+function chatMsg(who, text, col = "#e2e8f0") {
+  const d = document.createElement("div");
+  d.style.margin = "4px 0";
+  d.innerHTML = `<b style="color:${col}">${who}:</b> ${text}`;
+  chatLog.appendChild(d);
+  chatLog.scrollTop = chatLog.scrollHeight;
+}
+const CHAT_SERVICES = {
+  police: {
+    title: "🚔 POLICE DISPATCH", col: "#f87171", name: "Dispatcher",
+    ask: "911, what is your emergency? Tell me what happened.",
+    why: "Officers need to know what happened before they roll.",
+    replies: ["💥 Car crash", "🚨 I'm being chased", "🚗 My car was stolen", "😰 I need help"],
+    ack: "Copy that. Units are on the way to your location — stay where you are.",
+    run: () => dispatchCalledPolice()
+  },
+  ambulance: {
+    title: "🚑 AMBULANCE DISPATCH", col: "#fca5a5", name: "Paramedic",
+    ask: "Ambulance dispatch — what happened? Who is hurt and why?",
+    why: "Paramedics ask so they bring the right kit.",
+    replies: ["🩸 Someone is bleeding", "🤕 I'm injured", "🚶 A pedestrian got hit", "😵 Someone is unconscious"],
+    ack: "Paramedics are rolling to you now. Keep pressure on the wound.",
+    run: () => dispatchAmbulance()
+  },
+  fire: {
+    title: "🚒 FIRE BRIGADE DISPATCH", col: "#fdba74", name: "Fire control",
+    ask: "Fire brigade — what is on fire, and why do you need us?",
+    why: "Fire control asks to size up the call.",
+    replies: ["🔥 My car is on fire", "🏢 A building is burning", "💨 I smell gas", "🙋 Someone is trapped"],
+    ack: "Engine is rolling out. Stay well back from the flames.",
+    run: () => dispatchFire()
+  },
+  tow: {
+    title: "🛠️ TOW DISPATCH", col: "#fde047", name: "Tow office",
+    ask: "Tow dispatch — what happened to your car?",
+    why: "They ask what's wrong so the truck brings the right tools.",
+    replies: ["💥 I crashed it", "🔧 It won't start", "🛞 Flat tyre", "💨 Engine is smoking"],
+    ack: "Truck is on its way — repair is included, no charge.",
+    run: () => dispatchTow()
+  }
+};
+let chatSvc = "police";
+function openChat(svc) {
+  chatSvc = CHAT_SERVICES[svc] ? svc : "police";
+  const cfg = CHAT_SERVICES[chatSvc];
+  chatBox.style.display = "block";
+  chatLog.innerHTML = "";
+  chatQuick.innerHTML = "";
+  chatAnswered = false;
+  const ttl = document.getElementById("chatTitle");
+  if (ttl) { ttl.textContent = cfg.title; ttl.style.color = cfg.col; }
+  chatMsg(cfg.name, cfg.ask, cfg.col);
+  chatMsg("Dispatch", cfg.why, "#94a3b8");
+  cfg.replies.forEach(q => {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = q;
+    b.style.cssText = "padding:6px 10px; border-radius:10px; background:#1e293b; border:1px solid #334155; font-size:12px; color:#e2e8f0;";
+    b.onclick = () => sendChat(q.replace(/^[^ ]+ /, ""));
+    chatQuick.appendChild(b);
+  });
+}
+function sendChat(text) {
+  if (!text || !text.trim()) return;
+  const cfg = CHAT_SERVICES[chatSvc];
+  chatMsg("You", text.trim(), "#38bdf8");
+  chatInput.value = "";
+  if (chatAnswered) return;
+  chatAnswered = true;
+  setTimeout(() => {
+    chatMsg(cfg.name, cfg.ack, cfg.col);
+    chatInput.blur();
+    setTimeout(() => { cfg.run(); chatQuick.innerHTML = ""; }, 500);
+  }, 800);
+}
+document.getElementById("chatSend").addEventListener("click", () => sendChat(chatInput.value));
+chatInput.addEventListener("keydown", e => {
+  if (e.key === "Enter") { sendChat(chatInput.value); e.stopPropagation(); }
+});
+document.getElementById("chatClose").addEventListener("click", () => { chatBox.style.display = "none"; chatInput.blur(); });
+
+
+// ==========================================================================
+//  PHONE: call police / fire / ambulance
+// ==========================================================================
+let calledPolice = false, fireCall = null;
+function phoneStatus(txt) { const el = document.getElementById("phoneStatus"); if (el) el.textContent = txt; }
+function callPoliceNow() {
+  if (policeState !== "patrol" || seqState !== "none") { phoneStatus("🚔 Police are already busy with you"); return; }
+  phoneStatus("🚔 Connected to dispatch — tell them what happened");
+  closeSettings();
+  openChat("police");
+}
+function dispatchCalledPolice() {
+  calledPolice = true; violationFine = 0; violationText = "You called the police";
+  triggerPolice("📞 You called the police", 0, true);
+  phoneStatus("🚔 Police dispatched — they're on their way");
+  hud.textContent = "📞 Police: \"We're on the way.\"";
+}
+function callFireNow() {
+  if (fireCall) { phoneStatus("🚒 Fire crew already on the way"); return; }
+  phoneStatus("🚒 Connected to fire control — tell them what is burning");
+  closeSettings();
+  openChat("fire");
+}
+function dispatchFire() {
+  fireCall = { t: 0 };
+  fireObj.group.position.copy(fireTruckHome);
+  phoneStatus("🚒 Fire brigade dispatched — engine rolling out");
+  hud.textContent = "📞 Fire brigade: \"Engine is rolling out.\"";
+}
+function callAmbulanceNow() {
+  phoneStatus("🚑 Connected to ambulance dispatch — tell them what happened");
+  closeSettings();
+  openChat("ambulance");
+}
+function dispatchAmbulance() {
+  startAmbulanceSequence();
+  phoneStatus("🚑 Ambulance dispatched to your position");
+  hud.textContent = "📞 Ambulance: \"Paramedics are rolling to you.\"";
+}
+function callTowService() {
+  if (towCall) { phoneStatus("🛠️ Tow truck is already on the way"); return; }
+  phoneStatus("🛠️ Connected to tow dispatch — tell them what happened");
+  closeSettings();
+  openChat("tow");
+}
+function updateFireCall(dt) {
+  if (!fireCall) return;
+  fireCall.t += dt;
+  const tgt = inCar ? car.position : man.position;
+  if (fireCall.t < 16) {
+    followRoute(fireObj, new THREE.Vector3(tgt.x + 8, 0, tgt.z + 6), 62, dt);
+    if (Math.random() < 0.35) spawnWater(fireObj.group.position.clone().setY(3.2), new THREE.Vector3(tgt.x, 1.2, tgt.z));
+    fireLightMat.emissiveIntensity = Math.sin(performance.now() * 0.03) > 0 ? 3.5 : 0.3;
+  } else {
+    const d = driveVehicle(fireObj, fireTruckHome, 44, dt);
+    fireLightMat.emissiveIntensity = Math.sin(performance.now() * 0.03) > 0 ? 3.5 : 0.3;
+    if (d < 6) fireCall = null;
+  }
+}
+let towCall = null;
+function repairCar() {
+  carDamage = 0;
+  hoodBlood.visible = false;
+  manBlood.visible = false;
+  bloodPool.visible = false;
+  bloodOverlay.style.opacity = "0";
+  isBurning = false;
+  fireLight.visible = false;
+  carSpd = 0;
+  hud.textContent = "🔧 Tow truck repaired your car — good as new! (damage 0%)";
+}
+function dispatchTow() {
+  towCall = { t: 0, fixed: false };
+  phoneStatus("🛠️ Tow truck dispatched");
+  hud.textContent = "📞 Tow dispatch: \"Truck is on its way — repair included.\"";
+}
+function updateTowCall(dt) {
+  if (!towCall) return;
+  towCall.t += dt;
+  const tgt = car.position;
+  towLightMat.emissiveIntensity = Math.sin(performance.now() * 0.02) > 0 ? 3 : 0.5;
+  if (!towCall.fixed) {
+    const d = followRoute(towObj, new THREE.Vector3(tgt.x + 8, 0, tgt.z + 7), 75, dt);
+    if (Math.random() < 0.3) spawnWater(towObj.group.position.clone().setY(2.6), tgt.clone().setY(1.4));
+    if (d < 9) {
+      towCall.fixed = true;
+      towCall.t = 0;
+      repairCar();
+      phoneStatus("🛠️ Car repaired ✔");
+    }
+  } else {
+    const d2 = followRoute(towObj, towHome, 75, dt);
+    if (d2 < 7) { towCall = null; phoneStatus("No active call"); }
+  }
+}
+document.getElementById("phoneTow").addEventListener("click", callTowService);
+document.getElementById("phonePolice").addEventListener("click", callPoliceNow);
+document.getElementById("phoneFire").addEventListener("click", callFireNow);
+document.getElementById("phoneHangup").addEventListener("click", () => { phoneStatus("No active call"); const cb = document.getElementById("chat"); if (cb) cb.style.display = "none"; });
+
+// ==========================================================================
+//  LIVE CITY BOTS — traffic, pedestrians, soldiers, pilots, park players
+// ==========================================================================
+const trafficBots = [], walkerBots = [], pilots = [], parkPlayers = [];
+
+// ---- AI traffic on the two main roads (they obey the traffic lights) ----
+const trafficSpec = [
+  ["#facc15", "taxi", 1], ["#f8fafc", "ambulance", 1], ["#dc2626", "fire", 1], ["#4d5a34", "military", 1],
+  ["#0f172a", "police", 1], ["#38bdf8", "car", 2], ["#22c55e", "car", 1], ["#a855f7", "sports", 1], ["#94a3b8", "car", 1]
+];
+(function initTraffic() {
+  let idx = 0;
+  trafficSpec.forEach(([col, type, n]) => {
+    for (let k = 0; k < n; k++) {
+      const v = makeCar(col, type === "ambulance" ? 2.8 : type === "fire" ? 3.0 : 2.6, type === "ambulance" ? 1.45 : type === "fire" ? 1.6 : 1.05, type === "fire" ? 7 : 5.4, type);
+      if (type === "police") {
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(1, 0.28, 0.5), emis("#ef4444")); bar.position.set(0, 2.42, -0.2); v.group.add(bar);
+      }
+      if (type === "ambulance") {
+        const c = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.25, 1.3), emis("#ef4444")); c.position.set(0, 2.45, 0); v.group.add(c);
+      }
+      if (type === "fire") {
+        const lb = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.3, 0.5), emis("#dc2626")); lb.position.set(0, 2.5, 2.2); v.group.add(lb);
+      }
+      const ns = idx % 2 === 0;            // north-south or east-west
+      const pos = idx % 4 < 2;             // lane direction
+      let start = -1200 + idx * 90;
+      if (ns && Math.abs(start - 60) < 110) start -= 220; // clear the player's spawn
+      let rotY, x, z;
+      if (ns) { rotY = pos ? 0 : Math.PI; x = pos ? 8 : -8; z = start; }
+      else { rotY = pos ? Math.PI / 2 : -Math.PI / 2; z = pos ? 8 : -8; x = start; }
+      v.group.position.set(x, 0, z);
+      v.group.rotation.y = rotY;
+      scene.add(v.group);
+      trafficBots.push({ obj: v, group: v.group, wheels: v.wheels, axis: ns ? "z" : "x", dirV: pos ? 1 : -1, baseSpeed: 34 + (idx % 5) * 7, speed: 0 });
+      idx++;
+    }
+  });
+})();
+
+// ---- Pedestrians walking the sidewalks ----
+(function initWalkers() {
+  const shirts = ["#f472b6", "#38bdf8", "#facc15", "#a3e635", "#c084fc", "#fb923c", "#e2e8f0", "#22d3ee", "#f9a8d4", "#fde68a"];
+  const pantsCols = ["#1e293b", "#334155", "#4c1d95", "#0f766e", "#7c2d12"];
+  for (let i = 0; i < 22; i++) {
+    const isGirl = i % 2 === 0;
+    const p = makePerson(shirts[i % shirts.length], pantsCols[i % pantsCols.length], isGirl ? "long" : "thin");
+    const alongZ = i % 2 === 0;
+    const off = (i % 4 < 2 ? 1 : -1) * (26 + (i % 3) * 6);
+    const t = -1150 + (i * 89) % 2300;
+    if (alongZ) { p.group.position.set(off, 0, t); p.group.rotation.y = i % 4 < 2 ? 0 : Math.PI; }
+    else { p.group.position.set(t, 0, off); p.group.rotation.y = i % 4 < 2 ? Math.PI / 2 : -Math.PI / 2; }
+    scene.add(p.group);
+    walkerBots.push({ obj: p, group: p.group, axis: alongZ ? "z" : "x", dirV: i % 4 < 2 ? 1 : -1, speed: 4 + (i % 3), phase: Math.random() * 6 });
+  }
+})();
+
+// ---- Soldiers marching in the military base ----
+(function initSoldiers() {
+  for (let i = 0; i < 10; i++) {
+    const sol = makePerson("#4d5a34", "#3f4a2b");
+    const helmet = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.3, 0.85), new THREE.MeshStandardMaterial({ color: "#57603f" }));
+    helmet.position.set(0, 2.86, 0); sol.group.add(helmet);
+    const rifle = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 2.2), new THREE.MeshStandardMaterial({ color: "#0b1220" }));
+    rifle.position.set(0.55, 1.5, 0.5); sol.group.add(rifle);
+    const cx = milX - 120 + (i % 5) * 6, cz = milZ + 20 + Math.floor(i / 5) * 8;
+    sol.group.position.set(cx, 0, cz);
+    scene.add(sol.group);
+    soldiers.push({ obj: sol, group: sol.group, home: new THREE.Vector3(cx, 0, cz), t: Math.random() * 10, phase: Math.random() * 6 });
+  }
+})();
+
+// ---- Fighter pilots walking around the jets ----
+(function initPilots() {
+  for (let i = 0; i < 5; i++) {
+    const pl = makePerson("#1e293b", "#0f172a");
+    const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 10), new THREE.MeshStandardMaterial({ color: "#e2e8f0" }));
+    helmet.position.set(0, 2.5, 0); pl.group.add(helmet);
+    const vest = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.7, 0.66), new THREE.MeshStandardMaterial({ color: "#f97316" }));
+    vest.position.set(0, 1.7, 0); pl.group.add(vest);
+    const gx = airX - 260 + i * 120, gz = airZ + 40 + (i % 2 ? 22 : -18);
+    pl.group.position.set(gx, 0, gz);
+    scene.add(pl.group);
+    pilots.push({ obj: pl, group: pl.group, cx: gx, cz: gz, rad: 9 + i * 2, t: Math.random() * 6.28 });
+  }
+})();
+
+// ---- Bots playing football in the park ----
+(function initParkPlayers() {
+  const shirts = ["#22d3ee", "#f43f5e", "#facc15", "#4ade80"];
+  for (let i = 0; i < 4; i++) {
+    const p = makePerson(shirts[i], "#1e293b");
+    p.group.position.set(-14 + i * 9, 0, -240);
+    scene.add(p.group);
+    parkPlayers.push({ obj: p, group: p.group, t: Math.random() * 6.28, phase: i });
+  }
+})();
+
+// Push a point (you, on foot) out of any vehicle body — cars are solid now
+function pushOutOfVehicles(p, radius) {
+  let hit = false;
+  const test = (cx, cz, r) => {
+    const dx = p.x - cx, dz = p.z - cz;
+    const d = Math.hypot(dx, dz);
+    if (d < r) {
+      if (d > 0.0001) { p.x = cx + (dx / d) * r; p.z = cz + (dz / d) * r; }
+      else { p.x = cx + r; }
+      hit = true;
+    }
+  };
+  for (const b of trafficBots) test(b.group.position.x, b.group.position.z, radius + 2.2);
+  for (const v of parkedVehicles) if (!v.gone) test(v.obj.group.position.x, v.obj.group.position.z, radius + 2.2);
+  for (const c of fleet) test(c.x, c.z, radius + 2.2);
+  return hit;
+}
+
+// Your car bounces off other cars instead of clipping through them
+function checkCarVsVehicles() {
+  const p = car.position;
+  const R2 = 4.6 * 4.6;
+  const near = (cx, cz) => (p.x - cx) * (p.x - cx) + (p.z - cz) * (p.z - cz) < R2;
+  for (const b of trafficBots) if (near(b.group.position.x, b.group.position.z)) { nudgeCar(b.group.position.x, b.group.position.z); return true; }
+  for (const v of parkedVehicles) if (!v.gone && near(v.obj.group.position.x, v.obj.group.position.z)) { nudgeCar(v.obj.group.position.x, v.obj.group.position.z); return true; }
+  for (const c of fleet) if (near(c.x, c.z)) { nudgeCar(c.x, c.z); return true; }
+  for (const h of helis) { /* helicopters fly above you */ }
+  return false;
+}
+function nudgeCar(cx, cz) {
+  const dx = car.position.x - cx, dz = car.position.z - cz;
+  const d = Math.hypot(dx, dz) || 1;
+  car.position.x = cx + (dx / d) * 4.6;
+  car.position.z = cz + (dz / d) * 4.6;
+}
+
+function updateBots(dt, now) {
+  const lights = lightStates(now);
+  updateHelis(dt, now);
+  updateFleet(dt, now);
+  separateTraffic();
+  // Traffic: drive, stop at red lights, cross the bridges, wrap around the map
+  for (const b of trafficBots) {
+    const gp = b.group.position;
+    // red-light check for the intersection
+    const lightsForAxis = b.axis === "z" ? lights.ns : lights.ew;
+    const along = b.axis === "z" ? gp.z : gp.x;
+    const across = b.axis === "z" ? gp.x : gp.z;
+    const approaching = Math.abs(across) < 20 && Math.abs(along) < 46 && Math.sign(along) === -b.dirV;
+    let target = (approaching && lightsForAxis !== "green") ? 0 : b.baseSpeed;
+    // don't drive through the player
+    const pp = inCar ? car.position : man.position;
+    const fx = b.axis === "z" ? 0 : b.dirV, fz = b.axis === "z" ? b.dirV : 0;
+    const adx = pp.x - gp.x, adz = pp.z - gp.z;
+    const aheadDist = adx * fx + adz * fz, sideDist = Math.abs(adx * fz - adz * fx);
+    if (target > 0 && aheadDist > 0 && aheadDist < 16 && sideDist < 4.5) target = 0;
+    b.speed += (target - b.speed) * Math.min(1, dt * 3.2);
+    const step = b.speed * dt * b.dirV;
+    if (b.axis === "z") gp.z += step; else gp.x += step;
+    gp.y = roadHeightAt(gp.x, gp.z);
+    gp.x = Math.max(-1240, Math.min(1240, gp.x));
+    gp.z = Math.max(-1240, Math.min(1240, gp.z));
+    if (gp.x >= 1240 && b.dirV > 0) { gp.x = -1240; }
+    if (gp.x <= -1240 && b.dirV < 0) { gp.x = 1240; }
+    if (gp.z >= 1240 && b.dirV > 0) { gp.z = -1240; }
+    if (gp.z <= -1240 && b.dirV < 0) { gp.z = 1240; }
+    b.wheels.forEach(w => { w.rotation.x += b.speed * dt * 1.8; });
+  }
+  // Pedestrians
+  for (const w of walkerBots) {
+    const gp = w.group.position;
+    const step = w.speed * dt * w.dirV;
+    if (w.axis === "z") gp.z += step; else gp.x += step;
+    gp.y = 0;
+    if (gp.z > 1240) gp.z = -1240; if (gp.z < -1240) gp.z = 1240;
+    if (gp.x > 1240) gp.x = -1240; if (gp.x < -1240) gp.x = 1240;
+    w.phase += dt * 11;
+    const sw = Math.sin(w.phase) * 0.6;
+    w.obj.legL.rotation.x = sw; w.obj.legR.rotation.x = -sw;
+    w.obj.armL.rotation.x = -sw; w.obj.armR.rotation.x = sw;
+  }
+  // Soldiers patrol around their post
+  for (const so of soldiers) {
+    so.t += dt * 0.35;
+    const gp = so.group.position;
+    const tx = so.home.x + Math.sin(so.t) * 26, tz = so.home.z + Math.cos(so.t * 0.8) * 18;
+    const yaw = Math.atan2(tx - gp.x, tz - gp.z);
+    so.group.rotation.y = yaw;
+    gp.x += Math.sin(yaw) * 9 * dt; gp.z += Math.cos(yaw) * 9 * dt;
+    so.phase += dt * 9;
+    const sw = Math.sin(so.phase) * 0.55;
+    so.obj.legL.rotation.x = sw; so.obj.legR.rotation.x = -sw;
+    so.obj.armL.rotation.x = -sw * 0.7; so.obj.armR.rotation.x = sw * 0.7;
+  }
+  // Fighter pilots circle their jets
+  for (const pl of pilots) {
+    pl.t += dt * 0.6;
+    const gp = pl.group.position;
+    const nx = pl.cx + Math.cos(pl.t) * pl.rad, nz = pl.cz + Math.sin(pl.t) * pl.rad;
+    pl.group.rotation.y = Math.atan2(nx - gp.x, nz - gp.z);
+    gp.x = nx; gp.z = nz;
+    const sw = Math.sin(pl.t * 9) * 0.5;
+    pl.obj.legL.rotation.x = sw; pl.obj.legR.rotation.x = -sw;
+  }
+  drawFleet(now); // re-draw with the separated positions
+
+  // Park football: ball rolls in circles, players chase it
+  parkBall.position.x = Math.cos(now * 0.0005) * 14;
+  parkBall.position.z = -240 + Math.sin(now * 0.0007) * 10;
+  parkBall.position.y = 0.8 + Math.abs(Math.sin(now * 0.004)) * 2.2;
+  parkBall.rotation.x += dt * 3; parkBall.rotation.z += dt * 2;
+  for (const pp of parkPlayers) {
+    const gp = pp.group.position;
+    const chase = 1.6 + pp.phase * 0.4;
+    const tx = parkBall.position.x + Math.cos(now * 0.0009 + pp.phase) * chase * 3;
+    const tz = parkBall.position.z + Math.sin(now * 0.0011 + pp.phase) * chase * 3;
+    const yaw = Math.atan2(tx - gp.x, tz - gp.z);
+    pp.group.rotation.y = yaw;
+    gp.x += Math.sin(yaw) * 11 * dt; gp.z += Math.cos(yaw) * 11 * dt;
+    const sw = Math.sin(now * 0.012 + pp.phase) * 0.75;
+    pp.obj.legL.rotation.x = sw; pp.obj.legR.rotation.x = -sw;
+    pp.obj.armL.rotation.x = -sw; pp.obj.armR.rotation.x = sw;
+  }
+}
+
+// ==========================================================================
+//  POLICE HORDE — hundreds of cruisers drawn with instancing (cheap on GPU)
+// ==========================================================================
+const FLEET_N = 55;
+const fleet = [];
+const fleetDummy = new THREE.Object3D();
+const fleetNode = new THREE.Group();
+scene.add(fleetNode);
+
+function makeInstanced(geo, mat, count) {
+  const m = new THREE.InstancedMesh(geo, mat, count);
+  m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  m.frustumCulled = false;
+  fleetNode.add(m);
+  return m;
+}
+const fBodyGeo = new THREE.BoxGeometry(2.6, 0.9, 5.4);
+const fCabinGeo = new THREE.BoxGeometry(2.05, 0.78, 2.5);
+const fBarGeo = new THREE.BoxGeometry(1.15, 0.32, 0.5);
+const fWheelGeo = new THREE.CylinderGeometry(0.55, 0.55, 0.45, 10); fWheelGeo.rotateZ(Math.PI / 2);
+
+const fBody = makeInstanced(fBodyGeo, new THREE.MeshStandardMaterial({ color: "#ffffff", metalness: .2, roughness: .5 }), FLEET_N);
+const fCabin = makeInstanced(fCabinGeo, new THREE.MeshStandardMaterial({ color: "#1e3a5f", metalness: .4, roughness: .25 }), FLEET_N);
+const fBarR = makeInstanced(fBarGeo, new THREE.MeshStandardMaterial({ color: "#ef4444", emissive: "#ef4444", emissiveIntensity: 2 }), FLEET_N);
+const fBarB = makeInstanced(fBarGeo, new THREE.MeshStandardMaterial({ color: "#3b82f6", emissive: "#3b82f6", emissiveIntensity: 2 }), FLEET_N);
+const fWheelA = makeInstanced(fWheelGeo, new THREE.MeshStandardMaterial({ color: "#0b1220" }), FLEET_N);
+const fWheelB = makeInstanced(fWheelGeo, new THREE.MeshStandardMaterial({ color: "#0b1220" }), FLEET_N);
+
+(function initFleet() {
+  const white = new THREE.Color("#f1f5f9"), navy = new THREE.Color("#0f172a"), grey = new THREE.Color("#94a3b8");
+  for (let i = 0; i < FLEET_N; i++) {
+    const ns = i % 2 === 0, fwd = i % 4 < 2;
+    let along = -1240 + ((i * 137) % 2480);
+    if (ns && Math.abs(along - 60) < 110) along += 220; // clear the player's spawn
+    fleet.push({
+      axis: ns ? "z" : "x", dir: fwd ? 1 : -1,
+      along,
+      across: (fwd ? 1 : -1) * [5, 10.5, 15.5][i % 3],
+      base: 30 + (i % 7) * 9, cur: 0, rot: 0, x: 0, z: 0, y: 0
+    });
+    fBody.setColorAt(i, i % 3 === 0 ? navy : (i % 5 === 0 ? grey : white));
+  }
+  if (fBody.instanceColor) fBody.instanceColor.needsUpdate = true;
+})();
+
+function placeInstance(mesh, i, x, y, z, rot, ox, oy, oz) {
+  const cos = Math.cos(rot), sin = Math.sin(rot);
+  fleetDummy.position.set(x + ox * cos + oz * sin, y + oy, z - ox * sin + oz * cos);
+  fleetDummy.rotation.set(0, rot, 0);
+  fleetDummy.updateMatrix();
+  mesh.setMatrixAt(i, fleetDummy.matrix);
+}
+
+// push overlapping AI cars apart so they never drive through each other
+function separateTraffic() {
+  const all = [];
+  for (const b of trafficBots) all.push({ x: b.group.position.x, z: b.group.position.z, bot: b });
+  for (const c of fleet) all.push({ x: c.x, z: c.z, car: c });
+  for (let i = 0; i < all.length; i++) {
+    for (let j = i + 1; j < all.length; j++) {
+      const A = all[i], B = all[j];
+      const dx = B.x - A.x, dz = B.z - A.z;
+      const d2 = dx * dx + dz * dz;
+      if (d2 > 49 || d2 < 0.0001) continue;
+      const d = Math.sqrt(d2), push = (7 - d) / 2;
+      const nx = dx / d, nz = dz / d;
+      A.x -= nx * push; A.z -= nz * push;
+      B.x += nx * push; B.z += nz * push;
+    }
+  }
+  for (const it of all) {
+    if (it.bot) { it.bot.group.position.x = it.x; it.bot.group.position.z = it.z; }
+    else { it.car.x = it.x; it.car.z = it.z; }
+  }
+}
+
+function updateFleet(dt, now) {
+  const lights = lightStates(now);
+  const pp = inCar ? car.position : man.position;
+  for (let i = 0; i < FLEET_N; i++) {
+    const c = fleet[i];
+    const lightsForAxis = c.axis === "z" ? lights.ns : lights.ew;
+    const along = c.along, across = c.across;
+    const approaching = Math.abs(across) < 20 && Math.abs(along) < 44 && Math.sign(along) === -c.dir;
+    // stop for red lights
+    let want = (approaching && lightsForAxis !== "green") ? 0 : c.base;
+    // stop behind the player instead of driving through them
+    if (want > 0) {
+      const dx = pp.x - c.x, dz = pp.z - c.z;
+      const fx = c.axis === "z" ? 0 : c.dir, fz = c.axis === "z" ? c.dir : 0;
+      const aheadDist = dx * fx + dz * fz;
+      const sideDist = Math.abs(dx * fz - dz * fx);
+      if (aheadDist > 0 && aheadDist < 17 && sideDist < 4.5) want = 0;
+    }
+    c.cur += (want - c.cur) * Math.min(1, dt * 4);
+    c.along += c.cur * dt * c.dir;
+    if (c.along > 1245) c.along = -1245;
+    if (c.along < -1245) c.along = 1245;
+    if (c.axis === "z") { c.x = c.across; c.z = c.along; c.rot = c.dir > 0 ? 0 : Math.PI; }
+    else { c.z = c.across; c.x = c.along; c.rot = c.dir > 0 ? Math.PI / 2 : -Math.PI / 2; }
+    c.y = roadHeightAt(c.x, c.z);
+  }
+  drawFleet(now);
+}
+
+function drawFleet(now) {
+  for (let i = 0; i < FLEET_N; i++) {
+    const c = fleet[i];
+    placeInstance(fBody, i, c.x, c.y, c.z, c.rot, 0, 0.88, 0);
+    placeInstance(fCabin, i, c.x, c.y, c.z, c.rot, 0, 1.62, -0.2);
+    const flash = Math.sin(now * 0.02 + i) > 0;
+    placeInstance(fBarR, i, c.x, c.y, c.z, c.rot, flash ? 0 : 9999, 2.18, -0.2);
+    placeInstance(fBarB, i, c.x, c.y, c.z, c.rot, flash ? 9999 : 0, 2.18, -0.2);
+    placeInstance(fWheelA, i, c.x, c.y, c.z, c.rot, -1.4, 0.55, 0);
+    placeInstance(fWheelB, i, c.x, c.y, c.z, c.rot, 1.4, 0.55, 0);
+  }
+  fBody.instanceMatrix.needsUpdate = true;
+  fCabin.instanceMatrix.needsUpdate = true;
+  fBarR.instanceMatrix.needsUpdate = true;
+  fBarB.instanceMatrix.needsUpdate = true;
+  fWheelA.instanceMatrix.needsUpdate = true;
+  fWheelB.instanceMatrix.needsUpdate = true;
+}
+
+// ==========================================================================
+//  POLICE HELICOPTERS
+// ==========================================================================
+function makeHelicopter(col = "#0f172a") {
+  const g = new THREE.Group();
+  const paint = new THREE.MeshStandardMaterial({ color: col, metalness: .3, roughness: .45 });
+  const glass = new THREE.MeshStandardMaterial({ color: "#1e3a5f", metalness: .5, roughness: .15 });
+  const dark = new THREE.MeshStandardMaterial({ color: "#0b1220", roughness: .8 });
+  const body = new THREE.Mesh(new THREE.SphereGeometry(2.1, 14, 12), paint); body.scale.set(1, 1.15, 1.7);
+  const cabin = new THREE.Mesh(new THREE.SphereGeometry(1.5, 12, 10), glass); cabin.position.set(0, 0.15, 2.2); cabin.scale.set(1, 0.9, 1.2);
+  const boom = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.22, 7, 8), paint); boom.rotation.x = Math.PI / 2; boom.position.set(0, 0.2, -5);
+  const tailFin = new THREE.Mesh(new THREE.BoxGeometry(0.2, 2, 1.4), paint); tailFin.position.set(0, 1, -8.2);
+  const skidL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 6), dark); skidL.position.set(-1.2, -2.1, 0.4);
+  const skidR = skidL.clone(); skidR.position.x = 1.2;
+  const strutL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.4, 0.16), dark); strutL.position.set(-1.1, -1.4, 0.6);
+  const strutR = strutL.clone(); strutR.position.x = 1.1;
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 1, 8), dark); mast.position.set(0, 2.2, 0);
+  const rotor = new THREE.Group();
+  for (let i = 0; i < 3; i++) {
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.08, 11), dark);
+    blade.rotation.y = (i / 3) * Math.PI * 2;
+    rotor.add(blade);
+  }
+  rotor.position.set(0, 2.8, 0);
+  const tailRotor = new THREE.Group();
+  for (let i = 0; i < 2; i++) {
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.4, 0.22), dark);
+    blade.rotation.z = (i / 2) * Math.PI;
+    tailRotor.add(blade);
+  }
+  tailRotor.position.set(0.5, 1, -8.2);
+  const barR = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.3, 0.5), emis("#ef4444")); barR.position.set(0, -1.6, 1.2);
+  const barB = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.3, 0.5), emis("#3b82f6")); barB.position.set(0, -1.6, 0.4);
+  const beam = new THREE.Mesh(new THREE.ConeGeometry(6, 40, 16, 1, true), new THREE.MeshBasicMaterial({ color: "#fef9c3", transparent: true, opacity: .09, side: THREE.DoubleSide }));
+  beam.position.set(0, -21, 3); beam.rotation.x = Math.PI;
+  g.add(body, cabin, boom, tailFin, skidL, skidR, strutL, strutR, mast, rotor, tailRotor, barR, barB, beam);
+  return { group: g, rotor, tailRotor, barR, barB, beam };
+}
+
+const helis = [];
+(function initHelis() {
+  for (let i = 0; i < 3; i++) {
+    const h = makeHelicopter(i % 2 ? "#0f172a" : "#1e3a8a");
+    const rad = 120 + i * 70, alt = 55 + i * 9;
+    h.group.position.set(Math.cos(i) * rad, alt, Math.sin(i) * rad);
+    scene.add(h.group);
+    helis.push({ ...h, rad, alt, ang: i * 1.1, speed: 0.16 + i * 0.02 });
+  }
+})();
+
+function updateHelis(dt, now) {
+  for (const h of helis) {
+    h.ang += h.speed * dt;
+    const x = Math.cos(h.ang) * h.rad, z = Math.sin(h.ang) * h.rad;
+    const nx = Math.cos(h.ang + 0.1) * h.rad, nz = Math.sin(h.ang + 0.1) * h.rad;
+    h.group.position.set(x, h.alt + Math.sin(now * 0.001 + h.rad) * 4, z);
+    h.group.rotation.y = Math.atan2(nx - x, nz - z);
+    h.group.rotation.z = Math.sin(now * 0.0009 + h.rad) * 0.12; // gentle banking
+    h.rotor.rotation.y += 26 * dt;
+    h.tailRotor.rotation.x += 30 * dt;
+    const flash = Math.sin(now * 0.02) > 0;
+    h.barR.visible = flash; h.barB.visible = !flash;
+    h.beam.rotation.z = Math.sin(now * 0.0008) * 0.25;
+  }
+}
+
+// ==========================================================================
+//  MAP + TELEPORT
+// ==========================================================================
+const mapPlaces = [
+  { n: "🏙️ Downtown / Junction", x: 0, z: 40 },
+  { n: "🚗 Start point", x: 26, z: 60 },
+  { n: "🌉 Canal Bridge", x: 0, z: 540 },
+  { n: "🏎️ Showroom", x: -140, z: 200 },
+  { n: "💼 Job Center", x: 140, z: -110 },
+  { n: "🏠 Houses", x: -100, z: 330 },
+  { n: "⚽ Park", x: 0, z: -240 },
+  { n: "🏥 Hospital", x: -90, z: -20 },
+  { n: "🚔 Police Station", x: 120, z: -20 },
+  { n: "🚒 Fire Station", x: 120, z: 90 },
+  { n: "✈️ Airfield (jets)", x: -520, z: -450 },
+  { n: "🪖 Military Base", x: 520, z: -450 },
+  { n: "🏢 City Centre North", x: 30, z: -400 },
+  { n: "🌾 Countryside", x: 700, z: 700 }
+];
+const mapGrid = document.getElementById("mapGrid");
+mapPlaces.forEach(pl => {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.textContent = pl.n;
+  b.style.cssText = "padding:14px 12px; border-radius:12px; text-align:left; font-weight:800; background:#1e293b; border:1px solid #334155;";
+  b.onclick = () => teleportTo(pl.x, pl.z, pl.n);
+  mapGrid.appendChild(b);
+});
+// draw a simple top-down map of the city (roads, canals, landmarks) into the panel
+(function buildMiniMap() {
+  const box = document.getElementById("mapCanvas");
+  const sc = 50 / 1300, cx = v => 50 + v * sc, cz = v => 50 + v * sc;
+  let svg = `<svg viewBox="0 0 100 100" style="width:100%;height:100%;display:block">
+    <rect width="100" height="100" fill="#0b1220"/>
+    <rect x="0" y="0" width="100" height="100" fill="#12351f"/>
+    <line x1="50" y1="0" x2="50" y2="100" stroke="#475569" stroke-width="3.2"/>
+    <line x1="0" y1="50" x2="100" y2="50" stroke="#475569" stroke-width="3.2"/>
+    <line x1="0" y1="${cz(540)}" x2="100" y2="${cz(540)}" stroke="#0369a1" stroke-width="5"/>
+    <line x1="${cx(540)}" y1="0" x2="${cx(540)}" y2="100" stroke="#0369a1" stroke-width="5"/>
+    <line x1="50" y1="${cz(410)}" x2="50" y2="${cz(670)}" stroke="#94a3b8" stroke-width="2.2"/>
+    <line x1="${cx(410)}" y1="50" x2="${cx(670)}" y2="50" stroke="#94a3b8" stroke-width="2.2"/>
+    <circle cx="${cx(0)}" cy="${cz(-240)}" r="5" fill="#166534" opacity=".85"/>
+    <rect x="${cx(-820)}" y="${cz(-680)}" width="${Math.abs(cx(-200) - cx(-820))}" height="${Math.abs(cz(-360) - cz(-680))}" fill="#1f2937" opacity=".9"/>
+    <rect x="${cx(220)}" y="${cz(-700)}" width="${Math.abs(cx(820) - cx(220))}" height="${Math.abs(cz(-340) - cz(-700))}" fill="#3f4a2b" opacity=".9"/>`;
+  mapPlaces.forEach((pl, i) => {
+    svg += `<g class="mapDot" data-i="${i}" style="cursor:pointer">
+      <circle cx="${cx(pl.x)}" cy="${cz(pl.z)}" r="2.6" fill="#f8fafc" stroke="#0ea5e9" stroke-width="0.9"/>
+      <text x="${cx(pl.x)}" y="${cz(pl.z) + 1.1}" font-size="2.6" text-anchor="middle">${pl.n.split(" ")[0]}</text>
+      <title>${pl.n}</title></g>`;
+  });
+  svg += `<circle cx="${cx(0)}" cy="${cz(0)}" r="1.2" fill="#ef4444"/></svg>`;
+  box.innerHTML = svg;
+  box.querySelectorAll(".mapDot").forEach(g => {
+    g.addEventListener("click", () => { const pl = mapPlaces[+g.dataset.i]; teleportTo(pl.x, pl.z, pl.n); });
+  });
+})();
+
+function toggleMap() { settingsOpen && activeTab === "map" ? closeSettings() : showSettings("map"); }
+
+function teleportTo(x, z, label = "location") {
+  insideBuilding = null;
+  man.position.y = 0; manVy = 0;
+  const gy = roadHeightAt(x, z);
+  // cancel any scene in progress so the teleport is instant
+  if (seqState === "police" || seqState === "arrest" || seqState === "hands_up") {
+    seqState = "none"; policeState = "patrol"; officer.group.visible = false;
+    officer.armR.rotation.x = 0; manObj.armL.rotation.x = 0; manObj.armR.rotation.x = 0;
+    violationCooldown = 5;
+  }
+  if (seqState !== "none") seqState = "none";
+  if (inCar) { car.position.set(x, gy, z); carSpd = 0; }
+  else { man.position.set(x, gy, z); }
+  carHitCooldown = 0;
+  closeSettings();
+  hud.textContent = `📍 Teleported to ${label} — you are here.`;
+}
+
+function raiseHands() {
+  if (seqState !== "hands_up") { hud.textContent = "✋ Press R only when the police shout HANDS UP!"; return; }
+  handsUpPressed = true;
+}
+
+function toggleCar() {
+  if (seqState !== "none" || insideBuilding) return;
+  if (inCar) {
+    inCar = false; carSpd = 0; man.visible = true;
+    man.position.set(car.position.x + 3.2, 0, car.position.z);
+    actBtn.textContent = "Enter";
+  } else if (man.position.distanceTo(car.position) < 9) {
+    inCar = true; man.visible = false; actBtn.textContent = "Exit";
+  }
+}
+
+document.getElementById("phoneAmbulance").addEventListener("click", callAmbulanceNow);
+actBtn.addEventListener("click", toggleCar);
+addEventListener("keydown", e => {
+  const tgt = e.target;
+  if (tgt && (tgt.tagName === "INPUT" || tgt.tagName === "TEXTAREA")) return; // typing in dispatch chat
+  if (["arrowup","arrowdown","arrowleft","arrowright"," "].includes(e.key.toLowerCase())) e.preventDefault();
+  if (e.repeat) return; // holding E no longer flickers car/foot
+  const k = e.key.toLowerCase();
+  if (k === "e" || k === "o") toggleCar(); // E or O: get out / get in the car
+  if (k === "c") startAmbulanceSequence();
+  if (k === "f") toggleBuilding();   // enter / leave a building
+  if (k === "j") acceptJob();        // job finder
+  if (k === "g") stealVehicle();     // steal a nearby vehicle
+  if (k === "b") buyVehicle();       // buy a showroom vehicle
+  if (k === "h") toggleHelp();       // controls panel
+  if (k === "r") raiseHands();       // obey "HANDS UP!"
+  if (k === "m") toggleMap();        // map + teleport
+  if (k === "p") showSettings("phone"); // phone
+  if (k === "1") toggleTorch();      // torch
+  if (k === "2") showSettings("phone"); // phone
+  if (k === "3") toggleUmbrella();   // umbrella
+  if (k === "escape") closeSettings();
+  keys[k] = true;
+});
+addEventListener("keyup", e => { keys[e.key.toLowerCase()] = false; });
+
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+
+  updateParticles(dt);
+  updateBots(dt, now);
+  updateJob();
+  updateWorld(dt);
+  updateFireCall(dt);
+  updateTowCall(dt);
+  updateItems();
+  updateSickness(dt);
+
+  // Traffic lights cycle + update their colors
+  const lights = lightStates(now);
+  setLight(nsMats, lights.ns); setLight(ewMats, lights.ew);
+  // pedestrian signals: green to walk when the cars on that road are stopped
+  pedMats[0].red.emissiveIntensity = lights.ew === "green" ? 2 : 0;
+  pedMats[0].green.emissiveIntensity = lights.ew === "green" ? 0 : 2;
+  pedMats[1].red.emissiveIntensity = lights.ns === "green" ? 2 : 0;
+  pedMats[1].green.emissiveIntensity = lights.ns === "green" ? 0 : 2;
+  if (violationCooldown > 0) violationCooldown -= dt;
+
+  // Brake lights + turn signals on the player's car
+  brakeMat.emissiveIntensity = (keys.s || keys.arrowdown) ? 3 : 0.4;
+  const turning = (keys.a || keys.arrowleft) ? "L" : (keys.d || keys.arrowright) ? "R" : "";
+  const blink = Math.sin(now * 0.015) > 0 ? 3 : 0.2;
+  sigMatL.emissiveIntensity = turning === "L" ? blink : 0;
+  sigMatR.emissiveIntensity = turning === "R" ? blink : 0;
+
+  // Police: patrol normally, chase when responding, drive away when leaving
+  if (policeState === "patrol") {
+    // even on patrol the cruiser obeys red lights
+    const onNS = Math.abs(copObj.group.position.x) < 20;
+    const axisLight = onNS ? lights.ns : lights.ew;
+    const alongP = onNS ? copObj.group.position.z : copObj.group.position.x;
+    const acrossP = onNS ? copObj.group.position.x : copObj.group.position.z;
+    const stopping = Math.abs(acrossP) < 20 && Math.abs(alongP) < 44 && Math.sign(alongP) === -copDir && axisLight !== "green";
+    if (stopping) { siren.material.emissiveIntensity = Math.sin(now * 0.02) > 0 ? 3 : 0.3; }
+    else copObj.group.position.z += copDir * 24 * dt;
+    if (copObj.group.position.z > 400) copDir = -1;
+    if (copObj.group.position.z < -400) copDir = 1;
+    copObj.group.rotation.y = copDir > 0 ? 0 : Math.PI;
+    copObj.wheels.forEach(w => { w.rotation.x += 24 * dt * 1.8; });
+  } else if (policeState === "responding" && seqState === "none") {
+    // Chase the player (car or on foot — player can still move!)
+    chaseTime += dt;
+    const target = inCar ? car.position : man.position;
+    // Accelerate the longer you run: 56 -> 70. You cannot outrun them forever.
+    const copSpeed = POLICE_SPEED + Math.min(760, chaseTime * 45);
+    const d = target.distanceTo(copObj.group.position) > 90
+      ? followRoute(copObj, target, copSpeed, dt)
+      : driveVehicle(copObj, target, copSpeed, dt);
+    if (d < 15) {
+      // CAUGHT! Pull in, but always stop a gap away from your car (never on top of you)
+      carSpd = 0;
+      const ref = inCar ? car.position : man.position;
+      let dx = copObj.group.position.x - ref.x, dz = copObj.group.position.z - ref.z;
+      let dl = Math.hypot(dx, dz);
+      if (dl < 0.001) { dx = 0; dz = 1; dl = 1; }
+      copObj.group.position.set(ref.x + (dx / dl) * 12, 0, ref.z + (dz / dl) * 12);
+      copObj.group.rotation.y = Math.atan2(ref.x - copObj.group.position.x, ref.z - copObj.group.position.z);
+      officerStart.copy(copObj.group.position);
+      const px = inCar ? car.position.x : man.position.x;
+      const pz = inCar ? car.position.z : man.position.z;
+      inCar = false;
+      man.visible = true;
+      const outX = px + 4.0, outZ = pz + 1.0;
+      man.position.set(outX, roadHeightAt(outX, outZ), outZ);
+      man.rotation.y = Math.atan2(copObj.group.position.x - outX, copObj.group.position.z - outZ);
+      manObj.armL.rotation.x = 0; manObj.armR.rotation.x = 0;
+      officerWindow.set(px + 6.0, 0, pz + 1.0);
+      seqTimer = 0; handsUpPressed = false;
+      offenseCount++;
+      officer.group.position.copy(officerStart);
+      if (calledPolice) {           // THEY were called by you — a friendly visit, no arrest
+        calledPolice = false;
+        seqState = "police_called";
+        officer.group.visible = false;
+        phoneStatus("🚔 Police arrived");
+      } else {
+        seqState = "hands_up";
+        officer.group.visible = true;
+      }
+    } else if (chaseTime > 30) {
+      // You managed to escape — police gives up and goes back to patrol
+      policeState = "patrol"; chaseTime = 0; violationCooldown = 10;
+      hud.textContent = "🚔 You lost the police... for now.";
+    }
+  } else if (policeState === "leaving") {
+    const d = driveVehicle(copObj, new THREE.Vector3(-9, 0, copDir * 300), 30, dt);
+    if (d < 5) policeState = "patrol";
+  }
+  siren.material.emissiveIntensity = (policeState === "responding" || seqState === "police")
+    ? (Math.sin(now * 0.03) > 0 ? 3.5 : 0.3) : (Math.sin(now * 0.02) > 0 ? 3 : 0.3);
+
+  // Fire truck light bar flashes while responding
+  if (seqState === "emergency_enroute" || seqState === "emergency_treat") {
+    fireLightMat.emissiveIntensity = Math.sin(now * 0.025) > 0 ? 3.5 : 0.3;
+  }
+
+  // Doctor gentle checkup motion near hospital pad
+  doctor.armR.rotation.x = Math.sin(now * 0.0035) * 0.25;
+
+  // Flickering fire light + continuous flames while burning
+  if (isBurning) {
+    fireLight.intensity = 2 + Math.random() * 2;
+    spawnFire(hoodWorldPos(), 3);
+  }
+
+  if (seqState === "none") {
+    if (inCar) {
+      if (keys.w || keys.arrowup) carSpd += 240 * dt;
+      else if (keys.s || keys.arrowdown) carSpd -= 340 * dt;
+      else carSpd *= Math.pow(0.45, dt);
+      carSpd = Math.max(-30, Math.min(CAR_MAX_SPEED, carSpd)); // YOUR top speed: 1000
+
+      const tr = ((keys.a || keys.arrowleft) ? 1 : 0) - ((keys.d || keys.arrowright) ? 1 : 0);
+      const steerScale = 1 - Math.min(0.75, Math.abs(carSpd) / 1300); // less twitchy at rocket speed
+      if (Math.abs(carSpd) > 0.2) car.rotation.y += tr * 2.4 * dt * steerScale * (carSpd >= 0 ? 1 : -1);
+
+      // Sub-stepped movement: at 1000 km/h one frame covers a lot of ground, so we
+      // move in small slices and test collisions in each one (no clipping through walls).
+      prevCarPos.copy(car.position);
+      const steps = Math.max(1, Math.ceil(Math.abs(carSpd) * dt / 3));
+      for (let i = 0; i < steps; i++) {
+        const sdt = dt / steps;
+        car.position.x += Math.sin(car.rotation.y) * carSpd * sdt;
+        car.position.z += Math.cos(car.rotation.y) * carSpd * sdt;
+        car.position.x = Math.max(-worldHalf + 20, Math.min(worldHalf - 20, car.position.x));
+        car.position.z = Math.max(-worldHalf + 20, Math.min(worldHalf - 20, car.position.z));
+        checkCarCollision(); // 💥 hood vs building
+        if (seqState !== "none") break;
+      }
+      // cars are solid — and hitting one is a real crash
+      if (checkCarVsVehicles()) {
+        const sp = Math.abs(carSpd);
+        if (carHitCooldown <= 0) {
+          carHitCooldown = 0.6;
+          carDamage = Math.min(100, carDamage + 25);
+          spawnBlood(hoodWorldPos(), 22);          // you get hurt too
+          bloodOverlay.style.opacity = "0.35";
+          if (sp > 70) {                            // hard hit -> full accident scene + police afterwards
+            wantPoliceAfterCrash = true;
+            triggerAccident(hoodWorldPos(), sp);
+          } else if (sp > 15) {                     // medium hit -> police come for the crash
+            carSpd *= 0.45;
+            triggerPolice("💥 You crashed into another car!", 400);
+          } else {
+            carSpd *= 0.6;
+          }
+        }
+      }
+      if (carHitCooldown > 0) carHitCooldown -= dt;
+      car.position.y = roadHeightAt(car.position.x, car.position.z); // drive up onto the bridges
+      checkTrafficViolations(now); // 🚔 red light / speeding / wrong way / brake-check
+      carObj.wheels.forEach(w => { w.rotation.x += carSpd * dt * 1.8; });
+
+      // camera pulls back at speed
+      const camDist = 14 + Math.min(26, Math.abs(carSpd) * 0.03);
+      const camHigh = 8.5 + Math.min(11, Math.abs(carSpd) * 0.012);
+      cam.position.set(car.position.x - Math.sin(car.rotation.y) * camDist, car.position.y + camHigh, car.position.z - Math.cos(car.rotation.y) * camDist);
+      cam.lookAt(car.position.x, car.position.y + 1.8, car.position.z);
+    } else if (insideBuilding) {
+      // ---- WALKING INSIDE A BUILDING ----
+      const tr = ((keys.a || keys.arrowleft) ? 1 : 0) - ((keys.d || keys.arrowright) ? 1 : 0);
+      man.rotation.y += tr * 2.8 * dt;
+      const wk = ((keys.w || keys.arrowup) ? 1 : 0) - ((keys.s || keys.arrowdown) ? 1 : 0);
+      const room = insideBuilding.room;
+      man.position.x += Math.sin(man.rotation.y) * wk * WALK_SPEED * dt * (isSick ? 0.55 : 1);
+      man.position.z += Math.cos(man.rotation.y) * wk * WALK_SPEED * dt * (isSick ? 0.55 : 1);
+      man.position.x = Math.max(room.cx - room.bounds.hw, Math.min(room.cx + room.bounds.hw, man.position.x));
+      man.position.z = Math.max(-room.bounds.hd, Math.min(room.bounds.hd, man.position.z));
+      man.position.y = INTERIOR_Y;
+      if (wk !== 0) {
+        walkPhase += dt * 13;
+        const sw = Math.sin(walkPhase) * 0.6;
+        manObj.legL.rotation.x = sw; manObj.legR.rotation.x = -sw; manObj.armL.rotation.x = -sw; manObj.armR.rotation.x = sw;
+      } else {
+        manObj.legL.rotation.x = manObj.legR.rotation.x = manObj.armL.rotation.x = manObj.armR.rotation.x = 0;
+      }
+      // keep the camera inside the room so we never look at the outside of a wall
+      let icx = man.position.x - Math.sin(man.rotation.y) * 9.5;
+      let icz = man.position.z - Math.cos(man.rotation.y) * 9.5;
+      icx = Math.max(room.cx - 18, Math.min(room.cx + 18, icx));
+      icz = Math.max(-18, Math.min(18, icz));
+      cam.position.set(icx, man.position.y + 7, icz);
+      cam.lookAt(man.position.x, man.position.y + 1.2, man.position.z);
+      hud.textContent = `🏠 Inside ${insideBuilding.label} • WASD walk • F: leave${insideBuilding.room === interiors.jobcenter ? " • J: get a job" : ""}`;
+    } else {
+      const tr = ((keys.a || keys.arrowleft) ? 1 : 0) - ((keys.d || keys.arrowright) ? 1 : 0);
+      man.rotation.y += tr * 2.8 * dt;
+      const wk = ((keys.w || keys.arrowup) ? 1 : 0) - ((keys.s || keys.arrowdown) ? 1 : 0);
+      const groundY = roadHeightAt(man.position.x, man.position.z); // walk up the bridge ramps
+      if (keys[" "] && man.position.y <= groundY + 0.05) manVy = 13;
+      manVy -= 28 * dt; man.position.y += manVy * dt;
+      if (man.position.y < groundY) { man.position.y = groundY; manVy = 0; }
+
+      man.position.x += Math.sin(man.rotation.y) * wk * WALK_SPEED * dt * (isSick ? 0.55 : 1);
+      man.position.z += Math.cos(man.rotation.y) * wk * WALK_SPEED * dt * (isSick ? 0.55 : 1);
+      man.position.x = Math.max(-worldHalf + 20, Math.min(worldHalf - 20, man.position.x));
+      man.position.z = Math.max(-worldHalf + 20, Math.min(worldHalf - 20, man.position.z));
+      collideCircle(man.position, 0.7); // can't walk through buildings
+      pushOutOfVehicles(man.position, 0.9); // cars are solid — you can't walk through them
+
+      if (wk !== 0) {
+        walkPhase += dt * 13;
+        const sw = Math.sin(walkPhase) * 0.6;
+        manObj.legL.rotation.x = sw; manObj.legR.rotation.x = -sw; manObj.armL.rotation.x = -sw; manObj.armR.rotation.x = sw;
+      } else {
+        manObj.legL.rotation.x = manObj.legR.rotation.x = manObj.armL.rotation.x = manObj.armR.rotation.x = 0;
+      }
+
+      cam.position.set(man.position.x - Math.sin(man.rotation.y) * 8, man.position.y + 3.2, man.position.z - Math.cos(man.rotation.y) * 8);
+      cam.lookAt(man.position.x, man.position.y + 0.8, man.position.z);
+    }
+    const lightIcon = s => s === "green" ? "🟢" : s === "yellow" ? "🟡" : "🔴";
+    const stars = "★".repeat(Math.min(3, offenseCount)) + "☆".repeat(Math.max(0, Math.min(3, 3 - offenseCount)));
+    const spd = Math.abs(Math.round(carSpd));
+    if (!insideBuilding) {
+    const over = spd > SPEED_LIMIT;
+    const doorNear = inCar ? null : nearestDoor();
+    const jobTxt = job ? ` • 💼 ${Math.round(job.targetDistance())}m` : "";
+    if (policeState === "responding") {
+      hud.style.display = "block";
+      hud.textContent = `🚔 POLICE CHASING YOU! ${stars} ${violationText} — ${Math.round(copObj.group.position.distanceTo(inCar ? car.position : man.position))}m behind! Survive 30s to lose them.`;
+    } else if (doorNear && !insideBuilding) {
+      hud.style.display = "block";
+      hud.textContent = `🚪 ${doorNear.label} — press F to go inside • AED ${money}${jobTxt}`;
+    } else {
+      hud.textContent = "";   // no permanent top bar — only real prompts appear
+    }
+    }
+  } else if (seqState === "enroute") {
+    // 1. Ambulance drives steadily to the patient
+    const dist = followRoute(ambObj, new THREE.Vector3(patientPos.x + 6, 0, patientPos.z + 6), 34, dt);
+    if (dist <= 2.5) {
+      seqState = "loading";
+      seqTimer = 0;
+      nurse1.group.visible = true; nurse2.group.visible = true;
+      nurse1.group.position.set(patientPos.x - 1.6, 0, patientPos.z);
+      nurse2.group.position.set(patientPos.x + 1.6, 0, patientPos.z);
+    }
+    cam.position.set(patientPos.x, 12, patientPos.z + 18);
+    cam.lookAt(patientPos.x, 1.5, patientPos.z);
+    hud.textContent = "Ambulance is on the way...";
+  } else if (seqState === "emergency_enroute") {
+    // 2. 🚑 Ambulance AND 🚒 Fire truck rush to the crash site
+    const ambDist = followRoute(ambObj, new THREE.Vector3(crashPos.x + 6, 0, crashPos.z + 6), 36, dt);
+    const fireDist = followRoute(fireObj, new THREE.Vector3(crashPos.x - 8, 0, crashPos.z - 6), 34, dt);
+
+    // Blood keeps dripping from the injured man while waiting
+    if (Math.random() < 0.25) spawnBlood(man.position.clone().setY(1.2), 2);
+
+    cam.position.set(crashPos.x, 14, crashPos.z + 20);
+    cam.lookAt(crashPos.x, 1.5, crashPos.z);
+    hud.textContent = isBurning
+      ? "💥 CRASH! You're bleeding and the car is on FIRE! 🚑 Ambulance & 🚒 Firefighter coming..."
+      : "💥 CRASH! You're bleeding! 🚑 Ambulance & 🚒 Firefighter coming to help...";
+
+    if (ambDist <= 3 && fireDist <= 6) {
+      seqState = "emergency_treat";
+      seqTimer = 0;
+      nurse1.group.visible = true; nurse2.group.visible = true;
+      nurse1.group.position.set(man.position.x - 1.6, 0, man.position.z);
+      nurse2.group.position.set(man.position.x + 1.6, 0, man.position.z);
+      firefighter.group.visible = true;
+      firefighter.group.position.copy(hoodWorldPos()).setY(0);
+      firefighter.group.position.x += 2.5;
+      firefighter.group.rotation.y = car.rotation.y + Math.PI;
+    }
+  } else if (seqState === "emergency_treat") {
+    // 3. Firefighter sprays water on the fire, nurses stop the bleeding
+    seqTimer += dt;
+    if (isBurning) {
+      const from = firefighter.group.position.clone().setY(1.6);
+      for (let i = 0; i < 4; i++) spawnWater(from, hoodWorldPos());
+      firefighter.armR.rotation.x = -1.2 + Math.sin(now * 0.02) * 0.2; // hose arm
+      if (seqTimer > 2.2) { isBurning = false; fireLight.visible = false; }
+    } else {
+      firefighter.armR.rotation.x = Math.sin(now * 0.004) * 0.3;
+    }
+    if (Math.random() < 0.12) spawnBlood(man.position.clone().setY(1.2), 1); // bleeding slows down
+
+    cam.position.set(crashPos.x, 10, crashPos.z + 14);
+    cam.lookAt(crashPos.x, 1.2, crashPos.z);
+    hud.textContent = isBurning
+      ? "🚒 Firefighter putting out the fire... Nurses stopping the bleeding..."
+      : "✅ Fire out! Nurses placing you on the bed...";
+
+    if (seqTimer >= 3.2) {
+      seqState = "loading"; // reuse the existing load-into-ambulance step
+      seqTimer = 0;
+      bloodOverlay.style.opacity = "0.25";
+    }
+  } else if (seqState === "loading") {
+    // 4. Two nurses place player on bed and load into the ambulance slowly
+    seqTimer += dt;
+    const t = Math.min(1, seqTimer / 3.2);
+    bed.position.x = THREE.MathUtils.lerp(patientPos.x, ambObj.group.position.x, t);
+    bed.position.z = THREE.MathUtils.lerp(patientPos.z, ambObj.group.position.z, t);
+    man.position.set(bed.position.x, 0.9, bed.position.z);
+    nurse1.group.position.set(bed.position.x - 1.5, 0, bed.position.z);
+    nurse2.group.position.set(bed.position.x + 1.5, 0, bed.position.z);
+
+    cam.position.set(bed.position.x, 8, bed.position.z + 12);
+    cam.lookAt(bed.position.x, 1.2, bed.position.z);
+    hud.textContent = "Two nurses placing you on the bed and loading into ambulance...";
+
+    if (t >= 1) {
+      nurse1.group.visible = false; nurse2.group.visible = false;
+      bed.visible = false; man.visible = false;
+      seqState = "driving_hospital";
+      seqTimer = 0;
+    }
+  } else if (seqState === "driving_hospital") {
+    // 5. Ambulance drives slowly to the hospital pad; player waits during transit
+    seqTimer += dt;
+    const hx = hospX, hz = hospZ + 28;
+    const dx = hx - ambObj.group.position.x, dz = hz - ambObj.group.position.z;
+    const dist = Math.hypot(dx, dz);
+    ambYaw = Math.atan2(dx, dz);
+    ambObj.group.rotation.y = ambYaw;
+    if (dist > 2.5) {
+      ambObj.group.position.x += Math.sin(ambYaw) * 28 * dt;
+      ambObj.group.position.z += Math.cos(ambYaw) * 28 * dt;
+      ambObj.wheels.forEach(w => { w.rotation.x += 28 * dt * 1.8; });
+    }
+    cam.position.set(ambObj.group.position.x, 14, ambObj.group.position.z + 20);
+    cam.lookAt(ambObj.group.position.x, 1.5, ambObj.group.position.z);
+    hud.textContent = `Driving to hospital... Please wait (${Math.max(0, (4.5 - seqTimer)).toFixed(1)}s)`;
+
+    if (seqTimer >= 4.5 && dist <= 6) {
+      seqState = "checkup";
+      seqTimer = 0;
+      man.visible = true;
+      man.position.set(hospX, 0, hospZ + 25);
+    }
+  } else if (seqState === "arrest") {
+    // 8. REPEAT OFFENDER: cuffed, pushed into the police car, driven to the police station & jailed
+    seqTimer += dt;
+    const copCar = copObj.group.position;
+    const rearSeat = new THREE.Vector3(copCar.x, 0, copCar.z - 1.2);
+    carSpd = 0;
+
+    if (seqTimer < 2.0) {
+      // Officer marches you to the back of the police car
+      const t = Math.min(1, seqTimer / 2.0);
+      officer.group.position.lerpVectors(officerStart, rearSeat.clone().add(new THREE.Vector3(-1.6, 0, 0)), t);
+      man.visible = true; inCar = false;
+      man.position.lerpVectors(officerWindow, rearSeat, t);
+      man.rotation.y = Math.atan2(copCar.x - man.position.x, copCar.z - man.position.z);
+      cam.position.set(man.position.x + 8, 6, man.position.z + 9);
+      cam.lookAt(man.position.x, 1.4, man.position.z);
+      hud.textContent = "🚨 YOU ARE UNDER ARREST! Hands behind your back... (repeat offender)";
+    } else if (seqTimer < 3.2) {
+      // Thrown in the back seat — you disappear inside the police car
+      man.visible = false;
+      officer.group.position.copy(rearSeat.clone().add(new THREE.Vector3(-1.6, 0, 0)));
+      officer.group.rotation.y = Math.PI;
+      cam.position.set(copCar.x, 12, copCar.z + 16);
+      cam.lookAt(copCar.x, 2, copCar.z);
+      hud.textContent = "🚔 Officer: Get in. You're going to the station.";
+    } else if (seqTimer < 11.0) {
+      // Police car drives you to the police station
+      const d = driveVehicle(copObj, new THREE.Vector3(copStX, 0, copStZ + 30), 42, dt);
+      officer.group.position.copy(copObj.group.position);
+      officer.group.visible = false;
+      cam.position.set(copObj.group.position.x, 14, copObj.group.position.z + 20);
+      cam.lookAt(copObj.group.position.x, 2, copObj.group.position.z);
+      hud.textContent = d > 40 ? "🚔 Driving you to the police station..." : "🚔 Arriving at the police station...";
+    } else if (seqTimer < 16.0) {
+      // In jail — fine deducted once
+      if (!finePaid) { money -= violationFine; finePaid = true; }
+      cam.position.set(copStX, 14, copStZ + 34);
+      cam.lookAt(copStX, 5, copStZ + 15);
+      hud.textContent = `🚔 JAIL: ${violationText} Fine AED ${violationFine} • Money left AED ${money} • ${(16.0 - seqTimer).toFixed(1)}s behind bars`;
+    } else {
+      // Released in front of the police station
+      seqState = "none";
+      offenseCount = 0; chaseTime = 0;
+      policeState = "patrol"; violationCooldown = 8;
+      officer.group.visible = false;
+      carSpd = 0;
+      car.position.set(copStX + 24, 0, copStZ + 34); // your car was towed to the station
+      man.visible = true; inCar = false;
+      man.position.set(copStX + 20, 0, copStZ + 34);
+      man.rotation.y = Math.PI;
+      cam.position.set(man.position.x, 4, man.position.z + 9);
+      cam.lookAt(man.position.x, 1.2, man.position.z);
+      hud.textContent = `🚔 Released from jail. Fine paid: AED ${violationFine}. Your car is parked outside — press E/O.`;
+      violationFine = 0; violationText = ""; chaseTime = 0;
+    }
+  } else if (seqState === "police_called") {
+    // 7a. You phoned the police — cruiser pulls up, asks if you're ok, then leaves
+    seqTimer += dt;
+    const ref = inCar ? car.position : man.position;
+    cam.position.set(ref.x + 10, 6, ref.z + 12);
+    cam.lookAt(ref.x, 1.6, ref.z);
+    hud.textContent = seqTimer < 2.6
+      ? "🚔 Police: \"You called us? Everything alright here?\""
+      : "🚔 Police: \"Stay safe — call us anytime.\" (driving off)";
+    if (seqTimer > 5) { seqState = "none"; policeState = "leaving"; violationCooldown = 3; }
+  } else if (seqState === "hands_up") {
+    // 7b. PULLED OVER: officer shouts HANDS UP — press R to comply (no arrest!)
+    seqTimer += dt;
+    const t = Math.min(1, seqTimer / 1.3);
+    officer.group.position.lerpVectors(officerStart, officerWindow, t);
+    officer.group.rotation.y = Math.atan2(man.position.x - officer.group.position.x, man.position.z - officer.group.position.z);
+    officer.armR.rotation.x = seqTimer < HANDS_UP_TIME ? -2.4 : 0; // arm up, ordering you
+    man.rotation.y = Math.atan2(officer.group.position.x - man.position.x, officer.group.position.z - man.position.z);
+    if (handsUpPressed) { manObj.armL.rotation.x = -2.6; manObj.armR.rotation.x = -2.6; }
+    const left = Math.max(0, HANDS_UP_TIME - seqTimer);
+    hud.textContent = handsUpPressed
+      ? `🙌 HANDS UP! Officer: "Okay... stay calm, don't move."`
+      : `🚔 POLICE: "HANDS UP!" — press R to put your hands up! (${left.toFixed(1)}s or you're under arrest)`;
+    cam.position.set(man.position.x + 8, 5.5, man.position.z + 10);
+    cam.lookAt(man.position.x, 1.6, man.position.z);
+
+    if (handsUpPressed && seqTimer > 2.0) {
+      // You obeyed -> ticket only, NO arrest, no jail
+      seqState = "police"; seqTimer = 0;
+      hud.textContent = "🙌 Good. Officer: \"Keep your hands up while I write this.\"";
+    } else if (seqTimer > HANDS_UP_TIME) {
+      // Refused / too slow -> arrested
+      manObj.armL.rotation.x = 0; manObj.armR.rotation.x = 0;
+      seqState = "arrest"; seqTimer = 0;
+      hud.textContent = "🚨 You didn't raise your hands — you're under ARREST!";
+    }
+  } else if (seqState === "police") {
+    // 7. Police pull-over: officer walks to your window, gives a ticket, walks back
+    seqTimer += dt;
+    if (seqTimer < 1.2) {
+      // Officer walks from police car to your driver window
+      const t = seqTimer / 1.2;
+      officer.group.position.lerpVectors(officerStart, officerWindow, t);
+      officer.group.rotation.y = Math.atan2(car.position.x - officer.group.position.x, car.position.z - officer.group.position.z);
+      hud.textContent = "🚔 Police: Pull over! Let me see your license...";
+    } else if (seqTimer < 4.2) {
+      // Ticket moment — fine is deducted once
+      if (!finePaid) { money -= violationFine; finePaid = true; }
+      officer.group.rotation.y = Math.atan2(car.position.x - officer.group.position.x, car.position.z - officer.group.position.z);
+      hud.textContent = `🚔 Police: ${violationText} Fine: AED ${violationFine}! Money left: AED ${money}`;
+    } else if (seqTimer < 5.4) {
+      const t = (seqTimer - 4.2) / 1.2;
+      officer.group.position.lerpVectors(officerWindow, officerStart, t);
+      hud.textContent = "🚔 Police: Drive safe next time!";
+    }
+    cam.position.set(car.position.x, 7, car.position.z + 12);
+    cam.lookAt(car.position.x, 1.5, car.position.z);
+
+    if (seqTimer >= 5.4) {
+      seqState = "none";
+      officer.group.visible = false;
+      officer.armR.rotation.x = 0;
+      manObj.armL.rotation.x = 0; manObj.armR.rotation.x = 0;
+      policeState = "leaving"; // police drives back to patrol
+      violationCooldown = 6;   // grace period so the same light doesn't re-trigger you
+    }
+  } else if (seqState === "checkup") {
+    // 6. Doctor does a normal checkup at the hospital, then player respawns
+    seqTimer += dt;
+    doctor.group.position.set(man.position.x + 1.8, 0, man.position.z);
+    cam.position.set(man.position.x, 6.5, man.position.z + 10);
+    cam.lookAt(man.position.x, 1.4, man.position.z);
+    hud.textContent = `At hospital: Doctor checking you... (${Math.max(0, (3.0 - seqTimer)).toFixed(1)}s)`;
+
+    if (seqTimer >= 3.0) {
+      seqState = "none";
+      man.visible = false;
+      inCar = true;
+      car.position.set(26, 0, 60);
+      car.rotation.set(0, 0, 0);
+      carSpd = 0;
+      actBtn.textContent = "Exit";
+      clearEmergencyEffects(); // blood/fire gone, fire truck back to station
+      if (isSick || cold > 0) cureSick();
+      if (wantPoliceAfterCrash) {
+        wantPoliceAfterCrash = false;
+        violationCooldown = 0;
+        triggerPolice("💥 You crashed into another car!", 500, true);
+      }
+    }
+  }
+
+  ren.render(scene, cam);
+  requestAnimationFrame(loop);
+}
+
+requestAnimationFrame(loop);
+
+// Debug handle (handy for tweaking from the browser console: __dbg.car, __dbg.money ...)
+window.__dbg = {
+  car, man, keys, interiors, doors, parkedVehicles, roadHeightAt, applyVehicleSkin,
+  toggleBuilding, acceptJob, stealVehicle, buyVehicle, triggerAccident, triggerPolice,
+  get spd() { return carSpd; }, set spd(v) { carSpd = v; },
+  get state() { return seqState; }, get police() { return policeState; },
+  get money() { return money; }, set money(v) { money = v; },
+  get inside() { return insideBuilding; }, get job() { return job; },
+  get playerType() { return playerVehicleType; }, get offense() { return offenseCount; },
+  get bots() { return trafficBots.length; }, get walkers() { return walkerBots.length; },
+  walkerBots, trafficBots, fleet, helis,
+  get inCar() { return inCar; }, set inCar(v) { inCar = v; },
+  setWeather(m) { setWeather(m); autoWeather = false; },
+  copDist() { return copObj.group.position.distanceTo(inCar ? car.position : man.position); },
+  get cold() { return cold; }, get sick() { return isSick; }, cureSick,
+  setRain(on) { setRain(on); autoWeather = false; },
+  clearPolice() { seqState = "none"; policeState = "patrol"; violationCooldown = 0.5; offenseCount = 0; chaseTime = 0;
+    officer.group.visible = false; officer.armR.rotation.x = 0; manObj.armL.rotation.x = 0; manObj.armR.rotation.x = 0;
+    inCar = true; man.visible = false; carSpd = 0; }
+};
+</script>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6be31b25a6c12b5',t:'MTc5NzU5NzE4Ng=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6be31b25a6c12b5',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
